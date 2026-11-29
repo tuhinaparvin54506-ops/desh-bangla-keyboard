@@ -48,15 +48,21 @@ public class BanglaIME extends InputMethodService {
     private static final String MSG_SPEAK = "এখন বলুন...";
 
     // Colors (dark theme)
-    private static final String C_BG = "#0D1B1C";
-    private static final String C_KEY = "#26302F";
-    private static final String C_KEY_PRESSED = "#3C4D4A";
-    private static final String C_SPECIAL = "#1C2928";
-    private static final String C_SPECIAL_PRESSED = "#33423F";
-    private static final String C_ENTER = "#4F8478";
-    private static final String C_ENTER_PRESSED = "#6AA394";
-    private static final String C_ACCENT = "#7FCBBE";
-    private static final String C_HINT = "#9AA5A3";
+    private String C_BG = "#0D1B1C";
+    private String C_KEY = "#26302F";
+    private String C_KEY_PRESSED = "#3C4D4A";
+    private String C_SPECIAL = "#1C2928";
+    private String C_SPECIAL_PRESSED = "#33423F";
+    private String C_ENTER = "#4F8478";
+    private String C_ENTER_PRESSED = "#6AA394";
+    private String C_ACCENT = "#7FCBBE";
+    private String C_HINT = "#9AA5A3";
+
+    // থিম ও ব্যাকগ্রাউন্ড ছবি (SetupActivity-র "থিম" ট্যাব থেকে সেভ হয়)
+    private int cTxt = Color.WHITE;
+    private boolean imgOn = false;
+    private boolean keyBorder = false;
+    private int borderCol = Color.WHITE;
 
     private int mode = EN;
     private int prevMode = EN;
@@ -180,9 +186,9 @@ public class BanglaIME extends InputMethodService {
     public View onCreateInputView() {
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Color.parseColor(C_BG));
         int p = dp(3);
         root.setPadding(p, p, p, p);
+        applyTheme();
         render();
         return root;
     }
@@ -198,6 +204,7 @@ public class BanglaIME extends InputMethodService {
         captureClip();
         statusMsg = MSG_TAP;
         if (root != null) {
+            applyTheme();
             render();
         }
     }
@@ -271,11 +278,11 @@ public class BanglaIME extends InputMethodService {
         ImageButton mic = new ImageButton(this);
         mic.setImageResource(R.drawable.ic_mic);
         mic.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        mic.setColorFilter(Color.WHITE);
+        mic.setColorFilter(cTxt);
         mic.setPadding(dp(9), dp(9), dp(9), dp(9));
         GradientDrawable circle = new GradientDrawable();
         circle.setShape(GradientDrawable.OVAL);
-        circle.setColor(Color.parseColor(C_KEY));
+        circle.setColor(kc(C_KEY));
         mic.setBackground(circle);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(40), dp(40));
         lp.setMargins(dp(4), dp(3), dp(6), dp(3));
@@ -435,7 +442,7 @@ public class BanglaIME extends InputMethodService {
 
     private GradientDrawable pill(String color, int radiusDp) {
         GradientDrawable g = new GradientDrawable();
-        g.setColor(Color.parseColor(color));
+        g.setColor(kc(color));
         g.setCornerRadius(dp(radiusDp));
         return g;
     }
@@ -464,7 +471,7 @@ public class BanglaIME extends InputMethodService {
         TextView back = new TextView(this);
         back.setText("\u2190");
         back.setTextSize(TypedValue.COMPLEX_UNIT_SP, 24);
-        back.setTextColor(Color.WHITE);
+        back.setTextColor(cTxt);
         back.setGravity(Gravity.CENTER);
         back.setLayoutParams(new LinearLayout.LayoutParams(
                 dp(44), LinearLayout.LayoutParams.MATCH_PARENT));
@@ -495,7 +502,7 @@ public class BanglaIME extends InputMethodService {
                 tv.setBackground(pill(C_ACCENT, 16));
                 tv.setTextColor(Color.parseColor(C_BG));
             } else {
-                tv.setTextColor(Color.WHITE);
+                tv.setTextColor(cTxt);
             }
             final int idx = i;
             tv.setOnClickListener(new View.OnClickListener() {
@@ -526,7 +533,7 @@ public class BanglaIME extends InputMethodService {
     private View makeLogo() {
         TextView logo = new TextView(this);
         logo.setText("A\u6587");
-        logo.setTextColor(Color.WHITE);
+        logo.setTextColor(cTxt);
         logo.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         logo.setGravity(Gravity.CENTER);
         logo.setBackground(pill(C_KEY, 12));
@@ -553,7 +560,7 @@ public class BanglaIME extends InputMethodService {
             tv.setTextColor(Color.parseColor(C_BG));
         } else {
             tv.setBackground(pill(C_SPECIAL, 18));
-            tv.setTextColor(Color.WHITE);
+            tv.setTextColor(cTxt);
         }
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, dp(36));
@@ -594,12 +601,12 @@ public class BanglaIME extends InputMethodService {
 
         TextView close = new TextView(this);
         close.setText("\u2715");
-        close.setTextColor(Color.WHITE);
+        close.setTextColor(cTxt);
         close.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         close.setGravity(Gravity.CENTER);
         GradientDrawable circle = new GradientDrawable();
         circle.setShape(GradientDrawable.OVAL);
-        circle.setColor(Color.parseColor(C_KEY));
+        circle.setColor(kc(C_KEY));
         close.setBackground(circle);
         LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(dp(40), dp(40));
         cp.setMargins(dp(2), dp(3), dp(6), dp(3));
@@ -633,7 +640,7 @@ public class BanglaIME extends InputMethodService {
     private GradientDrawable circleBg(String color) {
         GradientDrawable g = new GradientDrawable();
         g.setShape(GradientDrawable.OVAL);
-        g.setColor(Color.parseColor(color));
+        g.setColor(kc(color));
         return g;
     }
 
@@ -695,7 +702,7 @@ public class BanglaIME extends InputMethodService {
 
         TextView swap = new TextView(this);
         swap.setText("\u21C4");
-        swap.setTextColor(Color.WHITE);
+        swap.setTextColor(cTxt);
         swap.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
         swap.setGravity(Gravity.CENTER);
         swap.setBackground(circleBg(C_SPECIAL));
@@ -713,7 +720,7 @@ public class BanglaIME extends InputMethodService {
 
         TextView close = new TextView(this);
         close.setText("\u2715");
-        close.setTextColor(Color.WHITE);
+        close.setTextColor(cTxt);
         close.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
         close.setGravity(Gravity.CENTER);
         close.setBackground(circleBg(C_SPECIAL));
@@ -736,7 +743,7 @@ public class BanglaIME extends InputMethodService {
         trPreview.setMaxLines(2);
         trPreview.setPadding(dp(16), 0, dp(16), 0);
         GradientDrawable boxBg = new GradientDrawable();
-        boxBg.setColor(Color.parseColor(C_SPECIAL));
+        boxBg.setColor(kc(C_SPECIAL));
         boxBg.setCornerRadius(dp(22));
         boxBg.setStroke(dp(1), Color.parseColor("#3A4846"));
         trPreview.setBackground(boxBg);
@@ -772,14 +779,14 @@ public class BanglaIME extends InputMethodService {
 
         TextView sl = new TextView(this);
         sl.setText("Speak");
-        sl.setTextColor(Color.WHITE);
+        sl.setTextColor(cTxt);
         sl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         sl.setTypeface(null, android.graphics.Typeface.BOLD);
         speak.addView(sl);
 
         ImageView mi = new ImageView(this);
         mi.setImageResource(R.drawable.ic_mic);
-        mi.setColorFilter(Color.WHITE);
+        mi.setColorFilter(cTxt);
         mi.setScaleType(ImageView.ScaleType.FIT_CENTER);
         LinearLayout.LayoutParams mip = new LinearLayout.LayoutParams(dp(22), dp(22));
         mip.setMargins(dp(8), 0, 0, 0);
@@ -805,13 +812,13 @@ public class BanglaIME extends InputMethodService {
         }
         if (bnBuf.length() > 0) {
             trPreview.setText(bnBuf.toString());
-            trPreview.setTextColor(Color.WHITE);
+            trPreview.setTextColor(cTxt);
         } else if (listening || keepOn) {
             trPreview.setText(statusMsg);
             trPreview.setTextColor(Color.parseColor(C_ACCENT));
         } else if (trVoiceText.length() > 0) {
             trPreview.setText(trVoiceText);
-            trPreview.setTextColor(Color.WHITE);
+            trPreview.setTextColor(cTxt);
         } else {
             trPreview.setText("Speak টিপে বাংলা বলুন, Banglish লেখা হবে।");
             trPreview.setTextColor(Color.parseColor(C_HINT));
@@ -1011,8 +1018,13 @@ public class BanglaIME extends InputMethodService {
             t.setTextColor(Color.parseColor(C_HINT));
         } else if (accent) {
             t.setTextColor(Color.parseColor(C_ACCENT));
-        } else {
+        } else if (key.equals("<ENTER>") || (key.equals("<SHIFT>") && shift)) {
             t.setTextColor(Color.WHITE);
+        } else {
+            t.setTextColor(cTxt);
+        }
+        if (imgOn) {
+            t.setShadowLayer(3f, 0f, 1f, Color.argb(170, 0, 0, 0));
         }
         t.setLayoutParams(new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
@@ -1419,7 +1431,7 @@ public class BanglaIME extends InputMethodService {
         TextView back = new TextView(this);
         back.setText("\u2190");
         back.setTextSize(TypedValue.COMPLEX_UNIT_SP, 24);
-        back.setTextColor(Color.WHITE);
+        back.setTextColor(cTxt);
         back.setGravity(Gravity.CENTER);
         back.setLayoutParams(new LinearLayout.LayoutParams(
                 dp(44), LinearLayout.LayoutParams.MATCH_PARENT));
@@ -1433,7 +1445,7 @@ public class BanglaIME extends InputMethodService {
 
         TextView title = new TextView(this);
         title.setText("ক্লিপবোর্ড");
-        title.setTextColor(Color.WHITE);
+        title.setTextColor(cTxt);
         title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         title.setTypeface(null, android.graphics.Typeface.BOLD);
         title.setGravity(Gravity.CENTER_VERTICAL);
@@ -1443,7 +1455,7 @@ public class BanglaIME extends InputMethodService {
 
         TextView clear = new TextView(this);
         clear.setText("সব মুছুন");
-        clear.setTextColor(Color.WHITE);
+        clear.setTextColor(cTxt);
         clear.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         clear.setGravity(Gravity.CENTER);
         clear.setBackground(pill(C_SPECIAL, 16));
@@ -1491,7 +1503,7 @@ public class BanglaIME extends InputMethodService {
 
             TextView t = new TextView(this);
             t.setText(item);
-            t.setTextColor(Color.WHITE);
+            t.setTextColor(cTxt);
             t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
             t.setMaxLines(3);
             t.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -1972,9 +1984,54 @@ public class BanglaIME extends InputMethodService {
 
     private GradientDrawable shape(String color) {
         GradientDrawable g = new GradientDrawable();
-        g.setColor(Color.parseColor(color));
+        g.setColor(kc(color));
         g.setCornerRadius(dp(8));
+        if (keyBorder) {
+            g.setStroke(dp(1), borderCol);
+        }
         return g;
+    }
+
+    // ---------- থিম: রঙ, ব্যাকগ্রাউন্ড ছবি, কি-বর্ডার ----------
+
+    private void applyTheme() {
+        android.content.SharedPreferences sp = getSharedPreferences("desh_settings", MODE_PRIVATE);
+        String[] c = KbTheme.colors(this, sp.getInt("theme", 1));
+        C_BG = c[0];
+        C_KEY = c[1];
+        C_KEY_PRESSED = c[2];
+        C_SPECIAL = c[3];
+        C_SPECIAL_PRESSED = c[4];
+        C_ENTER = c[5];
+        C_ENTER_PRESSED = c[6];
+        C_ACCENT = c[7];
+        C_HINT = c[8];
+        cTxt = Color.parseColor(c[9]);
+        keyBorder = sp.getBoolean("key_border", false);
+        borderCol = KbTheme.withAlpha(Color.parseColor(c[7]), 170);
+
+        android.graphics.Bitmap bmp = null;
+        if (sp.getBoolean("bg_image", false)) {
+            bmp = KbTheme.loadBg(this);
+        }
+        imgOn = (bmp != null);
+        if (root != null) {
+            if (imgOn) {
+                root.setBackground(new KbTheme.CropDrawable(bmp,
+                        KbTheme.dimPercent(sp.getInt("bg_dim", 1))));
+            } else {
+                root.setBackgroundColor(Color.parseColor(C_BG));
+            }
+        }
+    }
+
+    // ছবি থাকলে কী-এর রঙ একটু স্বচ্ছ হয়, যাতে ছবি দেখা যায় কিন্তু লেখা পরিষ্কার থাকে
+    private int kc(String hex) {
+        int col = Color.parseColor(hex);
+        if (imgOn) {
+            return KbTheme.withAlpha(col, 190);
+        }
+        return col;
     }
 
     // ---------- সেটিংস: কিবোর্ডের উচ্চতা, শব্দ ও ভাইব্রেশন (SetupActivity থেকে সেভ হয়) ----------
