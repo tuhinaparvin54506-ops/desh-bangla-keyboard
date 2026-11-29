@@ -1118,12 +1118,12 @@ public class BanglaIME extends InputMethodService {
             return;
         }
         try {
-            View p = pulseView;
-            for (int i = 0; i < 3; i++) {
-                if (p.getParent() instanceof android.view.ViewGroup) {
-                    ((android.view.ViewGroup) p.getParent()).setClipChildren(false);
-                    p = (View) ((p.getParent() instanceof View) ? p.getParent() : p);
+            android.view.ViewParent par = pulseView.getParent();
+            for (int i = 0; i < 3 && par != null; i++) {
+                if (par instanceof android.view.ViewGroup) {
+                    ((android.view.ViewGroup) par).setClipChildren(false);
                 }
+                par = par.getParent();
             }
             if (lvl <= 0f) {
                 pulseView.setScaleX(1f);
@@ -1144,10 +1144,21 @@ public class BanglaIME extends InputMethodService {
     }
 
     private View makeClipBtn() {
-        ImageView clip = new ImageView(this);
-        clip.setImageResource(R.drawable.ic_clipboard);
-        clip.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        clip.setPadding(dp(8), dp(7), dp(8), dp(7));
+        View clip;
+        int resId = getResources().getIdentifier("ic_clipboard", "drawable", getPackageName());
+        if (resId != 0) {
+            ImageView iv = new ImageView(this);
+            iv.setImageResource(resId);
+            iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            iv.setPadding(dp(8), dp(7), dp(8), dp(7));
+            clip = iv;
+        } else {
+            TextView tv = new TextView(this);
+            tv.setText("\uD83D\uDCCB");
+            tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+            tv.setGravity(Gravity.CENTER);
+            clip = tv;
+        }
         clip.setBackground(pill(C_KEY, 12));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(40), dp(34));
         lp.setMargins(dp(4), dp(3), dp(4), dp(3));
