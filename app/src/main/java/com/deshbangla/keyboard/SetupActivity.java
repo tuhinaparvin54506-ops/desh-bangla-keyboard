@@ -7,13 +7,18 @@ import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.media.ExifInterface;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -30,11 +35,15 @@ import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.CompoundButton;
 import android.widget.PopupMenu;
 import android.widget.ScrollView;
+import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.FileOutputStream;
+import java.io.InputStream;
 import java.util.List;
 
 public class SetupActivity extends Activity {
@@ -52,7 +61,10 @@ public class SetupActivity extends Activity {
     private static final int S_READY = 2;
     private static final int S_MAIN = 3;
 
+    private static final int REQ_PICK_IMAGE = 77;
+
     private FrameLayout root;
+    private FrameLayout contentHolder;
     private Handler handler;
     private int screen = S_SPLASH;
     private int currentStep = 1;
@@ -162,6 +174,15 @@ public class SetupActivity extends Activity {
         Toast.makeText(this, ok ? "অনুমতি দেওয়া হয়েছে" : "অনুমতি দেওয়া হয়নি", Toast.LENGTH_LONG).show();
         if (screen == S_SETUP) {
             refreshSetup();
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_PICK_IMAGE && resultCode == RESULT_OK
+                && data != null && data.getData() != null) {
+            saveBackgroundImage(data.getData());
         }
     }
 
@@ -393,6 +414,7 @@ public class SetupActivity extends Activity {
 
         // content
         FrameLayout content = new FrameLayout(this);
+        contentHolder = content;
         content.setLayoutParams(new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
         pages[0] = buildLayoutsPage();
@@ -665,7 +687,36 @@ public class SetupActivity extends Activity {
 
     // ---------- Tab 2: Themes ----------
 
+    private android.content.SharedPreferences prefs() {
+        return getSharedPreferences("desh_settings", MODE_PRIVATE);
+    }
+
+    // থিম পেজ নতুন করে আঁকে (স্ক্রল যেখানে ছিল সেখানেই থাকে)
+    private void refreshThemesPage() {
+        if (contentHolder == null || pages[1] == null) {
+            return;
+        }
+        boolean visible = pages[1].getVisibility() == View.VISIBLE;
+        final int sy = (pages[1] instanceof ScrollView) ? ((ScrollView) pages[1]).getScrollY() : 0;
+        contentHolder.removeView(pages[1]);
+        final View np = buildThemesPage();
+        pages[1] = np;
+        contentHolder.addView(np, 1);
+        np.setVisibility(visible ? View.VISIBLE : View.GONE);
+        np.post(new Runnable() {
+            @Override
+            public void run() {
+                if (np instanceof ScrollView) {
+                    ((ScrollView) np).scrollTo(0, sy);
+                }
+            }
+        });
+    }
+
     private View buildThemesPage() {
+        final android.content.SharedPreferences sp = prefs();
+        int sel = sp.getInt("theme", 1);
+
         ScrollView sv = new ScrollView(this);
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
@@ -676,39 +727,122 @@ public class SetupActivity extends Activity {
         hp.setMargins(dp(4), dp(4), 0, dp(10));
         col.addView(h, hp);
 
-        TextView note = tv("থিম বদলানোর সুবিধা কিবোর্ডে যুক্ত হলে এখানেই কাজ করবে। আপাতত ডিজাইন দেখুন।",
-                13, Color.parseColor("#7A5B00"), false);
-        note.setBackground(rounded(Color.parseColor("#FFF4CC"), 14));
-        note.setPadding(dp(14), dp(12), dp(14), dp(12));
-        LinearLayout.LayoutParams np = matchWrap();
-        np.setMargins(dp(4), 0, dp(4), dp(12));
-        col.addView(note, np);
+        // নমুনা (এখানেই দেখা যাবে কিবোর্ড কেমন হবে)
+        LinearLayout.LayoutParams pvp = matchWrap();
+        pvp.setMargins(dp(4), 0, dp(4), dp(8));
+        col.addView(buildThemePreview(), pvp);
 
         col.addView(sectionTitle("ডিফল্ট"));
         LinearLayout r1 = new LinearLayout(this);
         r1.setOrientation(LinearLayout.HORIZONTAL);
-        r1.addView(themeTile("সিস্টেম", "#CFD8DC", "#14201C"), tileParams());
-        r1.addView(themeTile("ডার্ক", "#101C1A", "#FFFFFF"), tileParams());
-        r1.addView(themeTile("লাইট", "#FFFFFF", "#14201C"), tileParams());
+        for (int i = 0; i < 3; i++) {
+            r1.addView(themeTile(i, sel == i), tileParams());
+        }
         col.addView(r1, matchWrap());
 
         col.addView(sectionTitle("রঙ"));
-        String[][] colors = {
-                {"নীল", "#1E6FEA"}, {"সবুজ", "#0B7A55"}, {"লাল", "#D93A3A"},
-                {"বেগুনি", "#7B3FE4"}, {"কমলা", "#F29D1B"}, {"টিল", "#14A5A5"}
-        };
         for (int row = 0; row < 2; row++) {
             LinearLayout r = new LinearLayout(this);
             r.setOrientation(LinearLayout.HORIZONTAL);
             for (int c = 0; c < 3; c++) {
-                String[] cc = colors[row * 3 + c];
-                r.addView(themeTile(cc[0], cc[1], "#FFFFFF"), tileParams());
+                int id = 3 + row * 3 + c;
+                r.addView(themeTile(id, sel == id), tileParams());
             }
             col.addView(r, matchWrap());
         }
 
+        // ---- নিজের ছবি ----
+        col.addView(sectionTitle("নিজের ছবি"));
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(rounded(Color.WHITE, 18));
+        card.setPadding(dp(16), dp(14), dp(16), dp(14));
+        elevate(card, 2);
+
+        boolean hasImg = sp.getBoolean("bg_image", false) && KbTheme.bgFile(this).exists();
+        card.addView(tv(hasImg ? "আপনার ছবি কিবোর্ডে সেট আছে" : "ফোনের গ্যালারি থেকে পছন্দের ছবি কিবোর্ডের ব্যাকগ্রাউন্ডে দিন",
+                13, C_SUB, false), matchWrap());
+
+        TextView pick = tv(hasImg ? "অন্য ছবি বাছুন" : "গ্যালারি থেকে ছবি বাছুন", 15, Color.WHITE, true);
+        pick.setGravity(Gravity.CENTER);
+        pick.setBackground(rounded(C_GREEN, 14));
+        pick.setPadding(0, dp(13), 0, dp(13));
+        pick.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                pickImage();
+            }
+        });
+        LinearLayout.LayoutParams pkp = matchWrap();
+        pkp.setMargins(0, dp(12), 0, 0);
+        card.addView(pick, pkp);
+
+        if (hasImg) {
+            TextView rm = tv("ছবি সরিয়ে দিন", 15, Color.parseColor("#C62828"), true);
+            rm.setGravity(Gravity.CENTER);
+            rm.setBackground(stroked(Color.WHITE, 14, Color.parseColor("#E5B9B9"), 1));
+            rm.setPadding(0, dp(12), 0, dp(12));
+            rm.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    removeBackgroundImage();
+                }
+            });
+            LinearLayout.LayoutParams rmp = matchWrap();
+            rmp.setMargins(0, dp(8), 0, 0);
+            card.addView(rm, rmp);
+
+            String[] dimNames = {"হালকা", "মাঝারি", "গাঢ়"};
+            View dimRow = settingRow("ছবির ওপর ঢাকনা", "এখন: " + dimNames[sp.getInt("bg_dim", 1)]
+                    + " (গাঢ় হলে লেখা বেশি পরিষ্কার)", false, new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    showDimDialog();
+                }
+            });
+            card.addView(dimRow, matchWrap());
+        }
+        col.addView(card, matchWrap());
+
+        // ---- কি-বর্ডার ----
+        col.addView(sectionTitle("কী-এর বর্ডার"));
+        LinearLayout bcard = new LinearLayout(this);
+        bcard.setOrientation(LinearLayout.VERTICAL);
+        bcard.setBackground(rounded(Color.WHITE, 18));
+        elevate(bcard, 2);
+        bcard.addView(borderRow(), matchWrap());
+        LinearLayout.LayoutParams bcp = matchWrap();
+        bcp.setMargins(0, 0, 0, dp(8));
+        col.addView(bcard, bcp);
+
         sv.addView(col);
         return sv;
+    }
+
+    private View borderRow() {
+        final android.content.SharedPreferences sp = prefs();
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(18), dp(12), dp(14), dp(12));
+
+        LinearLayout tx = new LinearLayout(this);
+        tx.setOrientation(LinearLayout.VERTICAL);
+        tx.addView(tv("কী-এর চারপাশে বর্ডার", 16, C_TEXT, false));
+        tx.addView(tv("অন করলে প্রতিটি কী-তে সরু রেখা দেখা যাবে", 12, C_SUB, false));
+        row.addView(tx, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        Switch sw = new Switch(this);
+        sw.setChecked(sp.getBoolean("key_border", false));
+        sw.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton b, boolean checked) {
+                sp.edit().putBoolean("key_border", checked).apply();
+                refreshThemesPage();
+            }
+        });
+        row.addView(sw, wrapWrap());
+        return row;
     }
 
     private TextView sectionTitle(String s) {
@@ -726,26 +860,207 @@ public class SetupActivity extends Activity {
         return p;
     }
 
-    private View themeTile(String name, String bg, String fg) {
+    private View themeTile(final int id, boolean selected) {
+        String[] c = KbTheme.colors(this, id);
+        int fg = Color.parseColor(c[9]);
         LinearLayout t = new LinearLayout(this);
         t.setOrientation(LinearLayout.VERTICAL);
         t.setGravity(Gravity.CENTER);
-        t.setBackground(stroked(Color.parseColor(bg), 14, Color.parseColor("#D5DADD"), 1));
+        t.setBackground(stroked(Color.parseColor(c[0]), 14,
+                selected ? C_GREEN : Color.parseColor("#D5DADD"), selected ? 3 : 1));
         t.setPadding(dp(6), dp(14), dp(6), dp(14));
-        TextView aa = tv("Aa", 18, Color.parseColor(fg), true);
+        TextView aa = tv("Aa", 18, fg, true);
         aa.setGravity(Gravity.CENTER);
-        TextView nm = tv(name, 12, Color.parseColor(fg), false);
+        TextView nm = tv(selected ? "✓ " + KbTheme.NAMES[id] : KbTheme.NAMES[id], 12, fg, false);
         nm.setGravity(Gravity.CENTER);
+        // রঙের ছোট দাগ
+        View bar = new View(this);
+        bar.setBackground(rounded(Color.parseColor(c[7]), 3));
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(dp(26), dp(5));
+        bp.setMargins(0, dp(6), 0, 0);
         t.addView(aa);
         t.addView(nm);
-        t.setAlpha(0.75f);
+        t.addView(bar, bp);
         t.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                toastSoon();
+                prefs().edit().putInt("theme", id).apply();
+                refreshThemesPage();
             }
         });
         return t;
+    }
+
+    // থিমের নমুনা: নির্বাচিত রঙ + ছবি + বর্ডার সহ ছোট কিবোর্ড
+    private View buildThemePreview() {
+        android.content.SharedPreferences sp = prefs();
+        String[] c = KbTheme.colors(this, sp.getInt("theme", 1));
+        Bitmap bmp = null;
+        if (sp.getBoolean("bg_image", false)) {
+            bmp = KbTheme.loadBg(this);
+        }
+        boolean img = bmp != null;
+        boolean border = sp.getBoolean("key_border", false);
+
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(8), dp(10), dp(8), dp(8));
+        if (img) {
+            panel.setBackground(new KbTheme.CropDrawable(bmp, KbTheme.dimPercent(sp.getInt("bg_dim", 1))));
+        } else {
+            panel.setBackground(rounded(Color.parseColor(c[0]), 16));
+        }
+        panel.addView(previewRow(new String[]{"q", "w", "e", "r", "t", "y", "u", "i", "o", "p"}, 0, c, img, border));
+        panel.addView(previewRow(new String[]{"a", "s", "d", "f", "g", "h", "j", "k", "l"}, 10, c, img, border));
+        panel.addView(previewRow(new String[]{"z", "x", "c", "v", "b", "n", "m"}, 22, c, img, border));
+
+        LinearLayout bottom = new LinearLayout(this);
+        bottom.setOrientation(LinearLayout.HORIZONTAL);
+        bottom.addView(themedKey("?123", 1.4f, c[3], c[9], c, img, border));
+        bottom.addView(themedKey("Desh Keyboard", 4f, c[1], c[8], c, img, border));
+        bottom.addView(themedKey("↵", 1.4f, c[5], "#FFFFFF", c, img, border));
+        panel.addView(bottom, matchWrap());
+        return panel;
+    }
+
+    private View previewRow(String[] keys, int sidePad, String[] c, boolean img, boolean border) {
+        LinearLayout r = new LinearLayout(this);
+        r.setOrientation(LinearLayout.HORIZONTAL);
+        r.setPadding(dp(sidePad), 0, dp(sidePad), 0);
+        for (int i = 0; i < keys.length; i++) {
+            r.addView(themedKey(keys[i], 1f, c[1], c[9], c, img, border));
+        }
+        LinearLayout.LayoutParams rp = matchWrap();
+        rp.setMargins(0, 0, 0, dp(4));
+        r.setLayoutParams(rp);
+        return r;
+    }
+
+    private View themedKey(String label, float weight, String bg, String fg, String[] c,
+                           boolean img, boolean border) {
+        TextView k = tv(label, 12, Color.parseColor(fg), false);
+        k.setGravity(Gravity.CENTER);
+        k.setSingleLine(true);
+        int fill = Color.parseColor(bg);
+        if (img) {
+            fill = KbTheme.withAlpha(fill, 190);
+            k.setShadowLayer(3f, 0f, 1f, Color.argb(170, 0, 0, 0));
+        }
+        GradientDrawable g = rounded(fill, 6);
+        if (border) {
+            g.setStroke(dp(1), KbTheme.withAlpha(Color.parseColor(c[7]), 170));
+        }
+        k.setBackground(g);
+        LinearLayout.LayoutParams kp = new LinearLayout.LayoutParams(0, dp(32), weight);
+        kp.setMargins(dp(2), 0, dp(2), 0);
+        k.setLayoutParams(kp);
+        return k;
+    }
+
+    // ---------- গ্যালারি থেকে ছবি ----------
+
+    private void pickImage() {
+        try {
+            Intent i = new Intent(Intent.ACTION_GET_CONTENT);
+            i.setType("image/*");
+            i.addCategory(Intent.CATEGORY_OPENABLE);
+            startActivityForResult(Intent.createChooser(i, "ছবি বাছুন"), REQ_PICK_IMAGE);
+        } catch (Throwable e) {
+            Toast.makeText(this, "গ্যালারি খোলা যায়নি", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void saveBackgroundImage(Uri uri) {
+        try {
+            InputStream in = getContentResolver().openInputStream(uri);
+            if (in == null) {
+                throw new Exception("no stream");
+            }
+            BitmapFactory.Options o = new BitmapFactory.Options();
+            o.inJustDecodeBounds = true;
+            BitmapFactory.decodeStream(in, null, o);
+            in.close();
+
+            int big = Math.max(o.outWidth, o.outHeight);
+            int sample = 1;
+            while (big / sample > 1600) {
+                sample *= 2;
+            }
+            BitmapFactory.Options o2 = new BitmapFactory.Options();
+            o2.inSampleSize = sample;
+            InputStream in2 = getContentResolver().openInputStream(uri);
+            Bitmap bmp = BitmapFactory.decodeStream(in2, null, o2);
+            if (in2 != null) {
+                in2.close();
+            }
+            if (bmp == null) {
+                throw new Exception("decode failed");
+            }
+
+            // ছবি কাত হয়ে থাকলে সোজা করে নেয়
+            if (Build.VERSION.SDK_INT >= 24) {
+                try {
+                    InputStream in3 = getContentResolver().openInputStream(uri);
+                    if (in3 != null) {
+                        ExifInterface ex = new ExifInterface(in3);
+                        int ori = ex.getAttributeInt(ExifInterface.TAG_ORIENTATION,
+                                ExifInterface.ORIENTATION_NORMAL);
+                        in3.close();
+                        int deg = 0;
+                        if (ori == ExifInterface.ORIENTATION_ROTATE_90) {
+                            deg = 90;
+                        } else if (ori == ExifInterface.ORIENTATION_ROTATE_180) {
+                            deg = 180;
+                        } else if (ori == ExifInterface.ORIENTATION_ROTATE_270) {
+                            deg = 270;
+                        }
+                        if (deg != 0) {
+                            Matrix m = new Matrix();
+                            m.postRotate(deg);
+                            bmp = Bitmap.createBitmap(bmp, 0, 0, bmp.getWidth(), bmp.getHeight(), m, true);
+                        }
+                    }
+                } catch (Throwable ignore) {
+                }
+            }
+
+            FileOutputStream fo = new FileOutputStream(KbTheme.bgFile(this));
+            bmp.compress(Bitmap.CompressFormat.JPEG, 90, fo);
+            fo.close();
+
+            prefs().edit().putBoolean("bg_image", true).apply();
+            Toast.makeText(this, "ছবি সেভ হয়েছে। কিবোর্ড আবার খুললে দেখবেন।", Toast.LENGTH_LONG).show();
+            refreshThemesPage();
+        } catch (Throwable e) {
+            Toast.makeText(this, "ছবিটি নেওয়া যায়নি, অন্য ছবি চেষ্টা করুন", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void removeBackgroundImage() {
+        prefs().edit().putBoolean("bg_image", false).apply();
+        try {
+            KbTheme.bgFile(this).delete();
+        } catch (Throwable ignore) {
+        }
+        Toast.makeText(this, "ছবি সরানো হয়েছে", Toast.LENGTH_SHORT).show();
+        refreshThemesPage();
+    }
+
+    private void showDimDialog() {
+        final android.content.SharedPreferences sp = prefs();
+        final String[] names = {"হালকা (ছবি বেশি উজ্জ্বল)", "মাঝারি", "গাঢ় (লেখা বেশি পরিষ্কার)"};
+        new AlertDialog.Builder(this)
+                .setTitle("ছবির ওপর ঢাকনা")
+                .setSingleChoiceItems(names, sp.getInt("bg_dim", 1), new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface d, int which) {
+                        sp.edit().putInt("bg_dim", which).apply();
+                        d.dismiss();
+                        refreshThemesPage();
+                    }
+                })
+                .setNegativeButton("বন্ধ করুন", null)
+                .show();
     }
 
     // ---------- Tab 3: Settings ----------
