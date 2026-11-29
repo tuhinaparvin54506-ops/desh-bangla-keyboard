@@ -56,6 +56,17 @@ public class SetupActivity extends Activity {
     private int screen = S_SPLASH;
     private int currentStep = 1;
 
+    // সেটআপ স্ক্রিনে নিজে নিজে অবস্থা যাচাই করে (পিকার বক্স বন্ধ হলেও এগিয়ে যাবে)
+    private final Runnable poller = new Runnable() {
+        @Override
+        public void run() {
+            if (screen == S_SETUP) {
+                refreshSetup();
+                handler.postDelayed(this, 600);
+            }
+        }
+    };
+
     private TextView stepTitle;
     private TextView stepSub;
     private TextView stepBtn;
@@ -117,6 +128,19 @@ public class SetupActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (screen == S_SETUP) {
+            refreshSetup();
+        } else if (screen == S_MAIN) {
+            updateHero();
+        }
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (!hasFocus) {
+            return;
+        }
         if (screen == S_SETUP) {
             refreshSetup();
         } else if (screen == S_MAIN) {
@@ -229,6 +253,8 @@ public class SetupActivity extends Activity {
 
         setScreen(f, C_MINT, S_SETUP);
         refreshSetup();
+        handler.removeCallbacks(poller);
+        handler.postDelayed(poller, 600);
     }
 
     private int currentStepNow() {
