@@ -95,6 +95,12 @@ public class BanglaIME extends InputMethodService {
     // ক্লিপবোর্ড হিস্ট্রি
     private boolean clipOpen = false;
     private ClipboardManager.OnPrimaryClipChangedListener clipListener;
+    // স্মার্ট সাজেশন / অটো-কারেক্ট
+    private String[] sugs = new String[0];
+    private String sugTyped = "";
+    private String lastOrig = null;
+    private String lastFixed = null;
+    private String lastRejected = null;
 
     private static final String[][] BN_ROWS = {
         {"অ", "আ", "ই", "ঈ", "উ", "ঊ", "ঋ", "এ", "ঐ", "ও", "ঔ"},
@@ -201,6 +207,9 @@ public class BanglaIME extends InputMethodService {
         capsLock = false;
         voiceBar = false;
         clipOpen = false;
+        sugs = new String[0];
+        sugTyped = "";
+        lastOrig = null;
         captureClip();
         statusMsg = MSG_TAP;
         if (root != null) {
@@ -293,6 +302,9 @@ public class BanglaIME extends InputMethodService {
     }
 
     private View topBar() {
+        if (sugShowing()) {
+            return suggestionBar();
+        }
         LinearLayout bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
@@ -1082,6 +1094,9 @@ public class BanglaIME extends InputMethodService {
                 }
             });
         }
+        if (key.equals("<SPACE>") && mode != NUMP) {
+            attachSpaceSwipe(f);
+        }
         if (hint != null) {
             f.setOnLongClickListener(new View.OnLongClickListener() {
                 @Override
@@ -1147,6 +1162,9 @@ public class BanglaIME extends InputMethodService {
         }
         switch (key) {
             case "<DEL>": {
+                if (undoAutoCorrect(ic)) {
+                    return;
+                }
                 CharSequence sel = ic.getSelectedText(0);
                 if (sel != null && sel.length() > 0) {
                     ic.commitText("", 1);
@@ -1161,6 +1179,7 @@ public class BanglaIME extends InputMethodService {
                 }
                 return;
             case "<SPACE>":
+                autoCorrectBeforeSep(ic);
                 ic.commitText(" ", 1);
                 return;
             case "<SHIFT>": {
@@ -1207,6 +1226,9 @@ public class BanglaIME extends InputMethodService {
                 shift = false;
                 render();
                 return;
+        }
+        if (key.length() == 1 && ".,!?;:".indexOf(key.charAt(0)) >= 0) {
+            autoCorrectBeforeSep(ic);
         }
         if (mode == EN && shift) {
             ic.commitText(key.toUpperCase(), 1);
@@ -2032,6 +2054,283 @@ public class BanglaIME extends InputMethodService {
             return KbTheme.withAlpha(col, 190);
         }
         return col;
+    }
+
+    // ---------- স্মার্ট সাজেশন, অটো-কারেক্ট ও স্পেসবার সোয়াইপ (নতুন যোগ) ----------
+
+    @Override
+    public void onUpdateSelection(int oldSelStart, int oldSelEnd, int newSelStart, int newSelEnd,
+                                  int candidatesStart, int candidatesEnd) {
+        super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd,
+                candidatesStart, candidatesEnd);
+        refreshSuggestions();
+    }
+
+    private boolean sugShowing() {
+        return sugs.length > 0 && (mode == EN || mode == BN) && !trOn && !voiceBar && !clipOpen;
+    }
+
+    private boolean autoCorrectOn() {
+        return getSharedPreferences("desh_settings", MODE_PRIVATE).getBoolean("autocorrect", true);
+    }
+
+    // কার্সরের ঠিক আগের শব্দটা (ইংরেজি মোডে ইংরেজি অক্ষর, বাংলা মোডে বাংলা অক্ষর)
+    private String wordBeforeCursor(InputConnection ic) {
+        CharSequence b = ic.getTextBeforeCursor(32, 0);
+        if (b == null) {
+            return "";
+        }
+        int i = b.length();
+        int stop = Math.max(0, i - 24);
+        while (i > stop) {
+            char c = b.charAt(i - 1);
+            boolean ok;
+            if (mode == BN) {
+                ok = c >= '\u0980' && c <= '\u09FF' && c != '\u0964' && c != '\u0965';
+            } else {
+                ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+                        || (c == '\'' && i - 1 > 0 && Character.isLetter(b.charAt(i - 2)));
+            }
+            if (!ok) {
+                break;
+            }
+            i--;
+        }
+        return b.subSequence(i, b.length()).toString();
+    }
+
+    private void swapTopBar() {
+        if (root != null && !clipOpen && !voiceBar && !trOn && root.getChildCount() > 0) {
+            root.removeViewAt(0);
+            root.addView(topBar(), 0);
+        }
+    }
+
+    private void refreshSuggestions() {
+        String[] ns = new String[0];
+        String typed = "";
+        try {
+            InputConnection ic = getCurrentInputConnection();
+            if (ic != null && (mode == EN || mode == BN) && !trOn && !voiceBar && !clipOpen) {
+                CharSequence after = ic.getTextAfterCursor(1, 0);
+                boolean mid = after != null && after.length() > 0 && Character.isLetter(after.charAt(0));
+                if (!mid) {
+                    typed = wordBeforeCursor(ic);
+                    if (typed.length() > 0) {
+                        ns = WordList.suggest(typed, mode == BN, autoCorrectOn());
+                    }
+                }
+            }
+        } catch (Throwable e) {
+            ns = new String[0];
+        }
+        if (java.util.Arrays.equals(ns, sugs) && typed.equals(sugTyped)) {
+            return;
+        }
+        boolean hadBar = sugShowing();
+        sugs = ns;
+        sugTyped = typed;
+        if (hadBar || sugShowing()) {
+            swapTopBar();
+        }
+    }
+
+    private View suggestionBar() {
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setLayoutParams(new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(46)));
+        int n = Math.min(3, sugs.length);
+        for (int i = 0; i < n; i++) {
+            final String s = sugs[i];
+            TextView t = new TextView(this);
+            t.setText(s);
+            t.setSingleLine(true);
+            t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            t.setGravity(Gravity.CENTER);
+            t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+            t.setPadding(dp(4), 0, dp(4), 0);
+            if (i == 0) {
+                t.setTextColor(Color.parseColor(C_ACCENT));
+                t.setTypeface(null, android.graphics.Typeface.BOLD);
+            } else {
+                t.setTextColor(cTxt);
+            }
+            t.setBackground(bg(C_SPECIAL, C_SPECIAL_PRESSED));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(36), 1f);
+            lp.setMargins(dp(3), 0, dp(3), 0);
+            t.setLayoutParams(lp);
+            t.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    keyFeedback(v, "<TAP>");
+                    applySuggestion(s);
+                }
+            });
+            bar.addView(t);
+        }
+
+        TextView auto = new TextView(this);
+        auto.setText("অটো");
+        auto.setGravity(Gravity.CENTER);
+        auto.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        auto.setTextColor(autoCorrectOn() ? Color.parseColor(C_ACCENT) : Color.parseColor(C_HINT));
+        auto.setBackground(bg(C_SPECIAL, C_SPECIAL_PRESSED));
+        LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(dp(44), dp(36));
+        ap.setMargins(dp(3), 0, dp(6), 0);
+        auto.setLayoutParams(ap);
+        auto.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                android.content.SharedPreferences sp = getSharedPreferences("desh_settings", MODE_PRIVATE);
+                boolean now = !sp.getBoolean("autocorrect", true);
+                sp.edit().putBoolean("autocorrect", now).apply();
+                toast(now ? "অটো-কারেক্ট চালু" : "অটো-কারেক্ট বন্ধ");
+                sugTyped = "\u0000";
+                refreshSuggestions();
+                swapTopBar();
+            }
+        });
+        bar.addView(auto);
+        return bar;
+    }
+
+    private void applySuggestion(String s) {
+        InputConnection ic = getCurrentInputConnection();
+        if (ic == null) {
+            return;
+        }
+        String typed = sugTyped;
+        ic.beginBatchEdit();
+        if (typed.length() > 0) {
+            ic.deleteSurroundingText(typed.length(), 0);
+        }
+        ic.commitText(s + " ", 1);
+        ic.endBatchEdit();
+        lastOrig = null;
+        lastFixed = null;
+        sugs = new String[0];
+        sugTyped = "";
+        swapTopBar();
+    }
+
+    // স্পেস বা চিহ্ন বসানোর ঠিক আগে: নিশ্চিত ভুল বানান হলে ঠিক করে দেয়
+    private void autoCorrectBeforeSep(InputConnection ic) {
+        lastOrig = null;
+        lastFixed = null;
+        if (mode != EN || trOn || !autoCorrectOn()) {
+            return;
+        }
+        String w = wordBeforeCursor(ic);
+        if (w.length() == 0 || w.equals(lastRejected)) {
+            return;
+        }
+        CharSequence after = ic.getTextAfterCursor(1, 0);
+        if (after != null && after.length() > 0 && Character.isLetter(after.charAt(0))) {
+            return;
+        }
+        String fixed = WordList.autoCorrect(w);
+        if (fixed == null) {
+            return;
+        }
+        ic.beginBatchEdit();
+        ic.deleteSurroundingText(w.length(), 0);
+        ic.commitText(fixed, 1);
+        ic.endBatchEdit();
+        lastOrig = w;
+        lastFixed = fixed;
+    }
+
+    // অটো-কারেক্টের পরপরই ব্যাকস্পেস চাপলে আগের শব্দ ফিরে আসে
+    private boolean undoAutoCorrect(InputConnection ic) {
+        if (lastOrig == null || lastFixed == null) {
+            return false;
+        }
+        String o = lastOrig;
+        String f = lastFixed;
+        lastOrig = null;
+        lastFixed = null;
+        CharSequence sel = ic.getSelectedText(0);
+        if (sel != null && sel.length() > 0) {
+            return false;
+        }
+        CharSequence b = ic.getTextBeforeCursor(f.length() + 1, 0);
+        if (b == null || b.length() != f.length() + 1 || !b.toString().startsWith(f)) {
+            return false;
+        }
+        ic.beginBatchEdit();
+        ic.deleteSurroundingText(f.length() + 1, 0);
+        ic.commitText(o, 1);
+        ic.endBatchEdit();
+        lastRejected = o;
+        return true;
+    }
+
+    // স্পেসবারে বামে-ডানে টানলে কার্সার নড়ে; শুধু টিপলে স্পেস
+    private void attachSpaceSwipe(View f) {
+        final float step = dp(14);
+        final float startDist = dp(12);
+        f.setOnTouchListener(new View.OnTouchListener() {
+            private float downX;
+            private float anchorX;
+            private boolean dragging;
+
+            @Override
+            public boolean onTouch(View v, MotionEvent ev) {
+                int a = ev.getActionMasked();
+                if (a == MotionEvent.ACTION_DOWN) {
+                    downX = ev.getX();
+                    anchorX = downX;
+                    dragging = false;
+                    v.setPressed(true);
+                    if (v.getParent() != null) {
+                        v.getParent().requestDisallowInterceptTouchEvent(true);
+                    }
+                    return true;
+                }
+                if (a == MotionEvent.ACTION_MOVE) {
+                    float x = ev.getX();
+                    if (!dragging && Math.abs(x - downX) > startDist) {
+                        dragging = true;
+                        anchorX = x;
+                    }
+                    if (dragging) {
+                        while (x - anchorX >= step) {
+                            moveCursor(v, 1);
+                            anchorX += step;
+                        }
+                        while (anchorX - x >= step) {
+                            moveCursor(v, -1);
+                            anchorX -= step;
+                        }
+                    }
+                    return true;
+                }
+                if (a == MotionEvent.ACTION_UP) {
+                    v.setPressed(false);
+                    if (!dragging) {
+                        keyFeedback(v, "<SPACE>");
+                        handleKey("<SPACE>");
+                    }
+                    return true;
+                }
+                if (a == MotionEvent.ACTION_CANCEL) {
+                    v.setPressed(false);
+                    return true;
+                }
+                return false;
+            }
+        });
+    }
+
+    private void moveCursor(View v, int dir) {
+        sendDownUpKeyEvents(dir > 0 ? android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+                : android.view.KeyEvent.KEYCODE_DPAD_LEFT);
+        if (getSharedPreferences("desh_settings", MODE_PRIVATE).getBoolean("vibrate", true)) {
+            v.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP,
+                    android.view.HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+        }
     }
 
     // ---------- সেটিংস: কিবোর্ডের উচ্চতা, শব্দ ও ভাইব্রেশন (SetupActivity থেকে সেভ হয়) ----------
