@@ -36,8 +36,50 @@ public final class WordList {
     private static final String[] BN = join(BN_CHUNKS);
     private static final HashMap<String, String> TYPO = new HashMap<String, String>();
     private static final HashSet<String> KNOWN = new HashSet<String>();
+    private static final HashSet<String> BN_SET = new HashSet<String>();
+    private static final HashMap<String, String[]> BIG = new HashMap<String, String[]>();
+
+    private static final String[] DEF_EN_START = {"I", "The", "ami", "Hello", "What"};
+    private static final String[] DEF_EN_MID = {"the", "to", "ami", "and", "I"};
+    private static final String[] DEF_BN_START = {"আমি", "আপনি", "কেমন", "তুমি"};
+    private static final String[] DEF_BN_MID = {"না", "আমি", "এবং", "কী"};
+    private static final String[] DEF_EN_WEAK = {"the", "and", "to", "I", "a"};
+    private static final String[] DEF_BN_WEAK = {"আমি", "আপনি", "কেমন", "না", "এবং"};
+
+    // পরের শব্দের অনুমান: "শব্দ:অনুমান১,অনুমান২,অনুমান৩"
+    private static final String BIG_TEXT =
+        "i:am,have,will you:are,can,have we:are,can,will they:are,have,will he:is,was,has she:is,was,has it:is,was,will "
+        + "how:are,to,much what:is,are,do where:are,is,do when:are,will,is why:are,is,do who:is,are,was "
+        + "the:best,same,first a:lot,few,good an:hour,idea,old my:name,friend,life your:name,friend,time our:team,friend,family "
+        + "this:is,time,one that:is,was,will there:is,are,was here:is,are,you please:send,help,let thank:you thanks:for,a,so "
+        + "good:morning,night,luck happy:birthday,new,to see:you,me,the love:you,it,to let:me,us,it can:you,i,we could:you,i,we "
+        + "will:be,you,not would:you,like,be do:you,not,it does:it,he,she did:you,he,it are:you,we,they is:it,this,there "
+        + "was:a,it,the have:a,to,been has:been,a,the had:a,been,to going:to,home,out want:to,a,you need:to,a,help like:to,it,you "
+        + "to:be,the,do of:the,a,course in:the,a,my on:the,my,a for:you,the,me with:you,the,me at:the,home,least "
+        + "and:the,i,you but:i,it,the so:much,i,you if:you,i,it not:a,sure,going no:problem,one,way yes:i,please,of ok:thanks,i,sure "
+        + "hello:there,sir,everyone hi:there,how,sir dear:sir,friend,all best:wishes,regards,of take:care,a,it nice:to,day,one "
+        + "ami:tomake,tomar,ekhon tumi:kemon,ki,amar tui:kemon,ki,kothay apni:kemon,ki,kothay ki:korcho,hoyeche,kore "
+        + "kemon:acho,achen,ache kothay:acho,achen,jachho keno:korcho,hoyeche,bolcho ekhon:ki,ami,tumi amar:nam,kache,jonno "
+        + "tomar:nam,kache,jonno tomake:bhalobashi,miss,dekhte bhalo:achi,acho,lagche ar:ki,kichu,ekta ekta:kotha,kaj,jinis "
+        + "na:hole,bole,thik hae:ami,thik,accha accha:thik,ami,tahole thik:ache,achi,hobe ei:je,ta,kotha tai:ami,tumi,ki "
+        + "kintu:ami,tumi,ekhon kobe:asbe,hobe,jabe kokhon:asbe,hobe,jabe sob:thik,bhalo,kichu kichu:na,bolo,ekta "
+        + "onek:bhalo,khushi,din dhonnobad:apnake,tomake,sobaike assalamualaikum:bhai,apu,vaiya "
+        + "আমি:তোমাকে,এখন,একটু তুমি:কেমন,কী,আমার আপনি:কেমন,কী,আমার কেমন:আছো,আছেন,লাগছে কী:করছো,করছেন,হয়েছে "
+        + "কি:করছো,করছেন,হয়েছে আমার:নাম,কাছে,জন্য তোমার:নাম,কাছে,জন্য ভালো:আছি,আছো,লাগছে শুভ:সকাল,রাত্রি,জন্মদিন "
+        + "ধন্যবাদ:আপনাকে,তোমাকে,সবাইকে আজ:আমি,কী,সকালে এখন:কী,আমি,তুমি আর:কী,কিছু,একটু না:আমি,তুমি,এটা "
+        + "হ্যাঁ:আমি,ঠিক,আচ্ছা আচ্ছা:ঠিক,আমি,তাহলে ঠিক:আছে,আছি,হবে তাহলে:আমি,তুমি,কী";
 
     static {
+        for (int i = 0; i < BN.length; i++) {
+            BN_SET.add(BN[i]);
+        }
+        String[] bp = BIG_TEXT.split(" ");
+        for (int i = 0; i < bp.length; i++) {
+            int c = bp[i].indexOf(':');
+            if (c > 0) {
+                BIG.put(bp[i].substring(0, c), bp[i].substring(c + 1).split(","));
+            }
+        }
         for (int i = 0; i < EN.length; i++) {
             KNOWN.add(EN[i]);
         }
@@ -132,6 +174,195 @@ public final class WordList {
         }
         String r = applyCase(w, fx);
         return r.equals(w) ? null : r;
+    }
+
+    /** শব্দটা তালিকায় আছে কিনা (ইংরেজি/Banglish হলে বড়-ছোট হাতের অক্ষর ধরা হয় না)। */
+    public static boolean isKnown(String w, boolean bangla) {
+        if (w == null || w.length() == 0) {
+            return false;
+        }
+        if (bangla) {
+            return BN_SET.contains(w);
+        }
+        String lw = w.toLowerCase();
+        return KNOWN.contains(lw) && !TYPO.containsKey(lw) || lw.equals("i");
+    }
+
+    /**
+     * টাইপ করা শব্দের জন্য দুই দল সাজেশন: [0] = জোরালো (বানান/শুরুর অক্ষর মেলে), [1] = দুর্বল (এলোমেলো শব্দের জন্য)।
+     * দুই দল মিলিয়ে সবসময় কমপক্ষে ৩টি পাওয়া যায়।
+     */
+    public static String[][] candidates(String w, boolean bangla, boolean autoOn) {
+        String lw = bangla ? w : w.toLowerCase();
+        ArrayList<String> strong = new ArrayList<String>();
+        ArrayList<String> weak = new ArrayList<String>();
+        ArrayList<String> pre = new ArrayList<String>();
+        ArrayList<String> e1 = new ArrayList<String>();
+        ArrayList<String> e2 = new ArrayList<String>();
+        ArrayList<String> fl = new ArrayList<String>();
+
+        if (!bangla && autoOn) {
+            String fx = TYPO.get(lw);
+            if (fx != null && !fx.equalsIgnoreCase(w)) {
+                strong.add(fx);
+            }
+        }
+        if (bangla) {
+            scan(BN, lw, pre, e1, e2, fl);
+        } else {
+            ArrayList<String> pe = new ArrayList<String>();
+            ArrayList<String> pb = new ArrayList<String>();
+            ArrayList<String> e1e = new ArrayList<String>();
+            ArrayList<String> e1b = new ArrayList<String>();
+            ArrayList<String> e2e = new ArrayList<String>();
+            ArrayList<String> e2b = new ArrayList<String>();
+            ArrayList<String> fle = new ArrayList<String>();
+            ArrayList<String> flb = new ArrayList<String>();
+            scan(EN, lw, pe, e1e, e2e, fle);
+            scan(BL, lw, pb, e1b, e2b, flb);
+            mix(pre, pe, pb);
+            mix(e1, e1e, e1b);
+            mix(e2, e2e, e2b);
+            mix(fl, fle, flb);
+        }
+        for (int i = 0; i < pre.size(); i++) {
+            addTo(strong, pre.get(i), lw);
+        }
+        for (int i = 0; i < e1.size(); i++) {
+            addTo(strong, e1.get(i), lw);
+        }
+        for (int i = 0; i < e2.size(); i++) {
+            addTo(strong, e2.get(i), lw);
+        }
+        String[] def = bangla ? DEF_BN_WEAK : DEF_EN_WEAK;
+        for (int i = 0; i < fl.size(); i++) {
+            if (!strong.contains(fl.get(i))) {
+                addTo(weak, fl.get(i), lw);
+            }
+        }
+        for (int i = 0; i < def.length; i++) {
+            if (!strong.contains(def[i])) {
+                addTo(weak, def[i], lw);
+            }
+        }
+        String[][] res = new String[2][];
+        res[0] = caseAll(w, strong, bangla);
+        res[1] = caseAll(w, weak, bangla);
+        return res;
+    }
+
+    /** স্পেসের পরের শব্দের অনুমান: সবসময় ৩টি। [0] = সবচেয়ে সম্ভাব্য। */
+    public static String[] next(String prev, boolean bangla, boolean start) {
+        ArrayList<String> r = new ArrayList<String>();
+        if (prev != null && prev.length() > 0 && !start) {
+            String[] b = BIG.get(bangla ? prev : prev.toLowerCase());
+            if (b != null) {
+                for (int i = 0; i < b.length; i++) {
+                    addTo(r, b[i], "");
+                }
+            }
+        }
+        String[] def = bangla ? (start ? DEF_BN_START : DEF_BN_MID) : (start ? DEF_EN_START : DEF_EN_MID);
+        for (int i = 0; i < def.length; i++) {
+            addTo(r, def[i], "");
+        }
+        String[] res = new String[3];
+        for (int i = 0; i < 3; i++) {
+            String x = i < r.size() ? r.get(i) : "";
+            if (start && !bangla && x.length() > 0) {
+                x = Character.toUpperCase(x.charAt(0)) + x.substring(1);
+            }
+            res[i] = x;
+        }
+        return res;
+    }
+
+    private static void scan(String[] list, String lw, ArrayList<String> pre, ArrayList<String> e1,
+                             ArrayList<String> e2, ArrayList<String> fl) {
+        for (int i = 0; i < list.length; i++) {
+            String s = list[i];
+            if (s.length() == 0 || s.equals(lw)) {
+                continue;
+            }
+            if (s.length() > lw.length() && s.startsWith(lw)) {
+                if (pre.size() < 6) {
+                    pre.add(s);
+                }
+                continue;
+            }
+            if (lw.length() >= 3) {
+                int d = lev(lw, s, 2);
+                if (d == 1 && e1.size() < 6) {
+                    e1.add(s);
+                    continue;
+                }
+                if (d == 2 && lw.length() >= 4 && e2.size() < 6) {
+                    e2.add(s);
+                    continue;
+                }
+            }
+            if (fl.size() < 6 && s.charAt(0) == lw.charAt(0)) {
+                fl.add(s);
+            }
+        }
+    }
+
+    private static void mix(ArrayList<String> out, ArrayList<String> a, ArrayList<String> b) {
+        int n = Math.max(a.size(), b.size());
+        for (int i = 0; i < n; i++) {
+            if (i < a.size()) {
+                out.add(a.get(i));
+            }
+            if (i < b.size()) {
+                out.add(b.get(i));
+            }
+        }
+    }
+
+    private static void addTo(ArrayList<String> out, String s, String exclude) {
+        if (out.size() < 3 && s.length() > 0 && !s.equalsIgnoreCase(exclude) && !out.contains(s)) {
+            out.add(s);
+        }
+    }
+
+    private static String[] caseAll(String typed, ArrayList<String> list, boolean bangla) {
+        String[] r = new String[list.size()];
+        for (int i = 0; i < r.length; i++) {
+            r[i] = bangla ? list.get(i) : applyCase(typed, list.get(i));
+        }
+        return r;
+    }
+
+    private static int lev(String a, String b, int max) {
+        int la = a.length();
+        int lb = b.length();
+        if (Math.abs(la - lb) > max) {
+            return max + 1;
+        }
+        int[] prev = new int[lb + 1];
+        int[] cur = new int[lb + 1];
+        for (int j = 0; j <= lb; j++) {
+            prev[j] = j;
+        }
+        for (int i = 1; i <= la; i++) {
+            cur[0] = i;
+            int best = cur[0];
+            for (int j = 1; j <= lb; j++) {
+                int cost = a.charAt(i - 1) == b.charAt(j - 1) ? 0 : 1;
+                int v = Math.min(Math.min(cur[j - 1] + 1, prev[j] + 1), prev[j - 1] + cost);
+                cur[j] = v;
+                if (v < best) {
+                    best = v;
+                }
+            }
+            if (best > max) {
+                return max + 1;
+            }
+            int[] t = prev;
+            prev = cur;
+            cur = t;
+        }
+        return prev[lb];
     }
 
     private static ArrayList<String> prefix(String[] list, String lw, int max) {
