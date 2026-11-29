@@ -29,6 +29,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 
 public class BanglaIME extends InputMethodService {
 
@@ -36,6 +37,7 @@ public class BanglaIME extends InputMethodService {
     private static final int EN = 1;
     private static final int SYM = 2;
     private static final int EMO = 3;
+    private static final int NUMP = 4;
 
     private static final int VL_EN = 0;
     private static final int VL_BN = 1;
@@ -107,6 +109,13 @@ public class BanglaIME extends InputMethodService {
         {"*", "\"", "'", ":", ";", "!", "?", "\u09F3", "<DEL>"}
     };
 
+
+    private static final String[][] NUM_ROWS = {
+        {"1", "2", "3", "<BACK>"},
+        {"4", "5", "6", ","},
+        {"7", "8", "9", "<DEL>"},
+        {".", "0", "<SPACE>", "<ENTER>"}
+    };
 
     // Emoji data (space separated)
     private static final String[] EMO_TABS = {"\uD83D\uDE00", "\uD83D\uDC4D", "\uD83D\uDC36", "\uD83C\uDF4E"};
@@ -217,6 +226,12 @@ public class BanglaIME extends InputMethodService {
         if (mode == EMO) {
             root.addView(emojiPanel());
             addRow(new String[]{"<BACK>", "<SPACE>", "<DEL>", "<ENTER>"}, -1);
+            return;
+        }
+        if (mode == NUMP) {
+            for (int i = 0; i < NUM_ROWS.length; i++) {
+                addRow(NUM_ROWS[i], i);
+            }
             return;
         }
         String[][] rows;
@@ -803,6 +818,9 @@ public class BanglaIME extends InputMethodService {
     private String[] bottomRow() {
         String first = (mode == SYM) ? "<BACK>" : "<SYM>";
         String punct = (mode == BN) ? "\u0964" : ".";
+        if (mode == SYM) {
+            return new String[]{first, ",", "<EMOJI>", "<SPACE>", "<NUM>", punct, "<ENTER>"};
+        }
         return new String[]{first, "<EMOJI>", ",", "<SPACE>", punct, "<ENTER>"};
     }
 
@@ -819,7 +837,7 @@ public class BanglaIME extends InputMethodService {
     private void addRow(String[] keys, int rowIndex) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
-        int h = (mode == BN) ? dp(42) : dp(48);
+        int h = (mode == BN) ? dp(42) : (mode == NUMP ? dp(54) : dp(48));
         row.setLayoutParams(new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, h));
         boolean halfPad = (mode == EN && rowIndex == 1);
@@ -848,6 +866,9 @@ public class BanglaIME extends InputMethodService {
     }
 
     private float weightOf(String k) {
+        if (mode == NUMP) {
+            return 1f;
+        }
         if (k.equals("<SPACE>")) {
             return 4f;
         }
@@ -858,6 +879,18 @@ public class BanglaIME extends InputMethodService {
     }
 
     private float textSizeOf(String key) {
+        if (key.equals("<NUM>")) {
+            return 12f;
+        }
+        if (mode == NUMP) {
+            if (key.equals("<SPACE>") || !key.startsWith("<")) {
+                return 26f;
+            }
+            if (key.equals("<DEL>") || key.equals("<ENTER>")) {
+                return 22f;
+            }
+            return 16f;
+        }
         if (key.equals("<SPACE>")) {
             return 14f;
         }
@@ -981,7 +1014,9 @@ public class BanglaIME extends InputMethodService {
             case "<ENTER>":
                 return "\u21B5";
             case "<SPACE>":
-                return "Desh Keyboard";
+                return (mode == NUMP) ? "_" : "Desh Keyboard";
+            case "<NUM>":
+                return "12\n34";
             case "<SYM>":
                 return "?123";
             case "<EMOJI>":
@@ -1041,6 +1076,10 @@ public class BanglaIME extends InputMethodService {
             case "<SYM>":
                 prevMode = mode;
                 mode = SYM;
+                render();
+                return;
+            case "<NUM>":
+                mode = NUMP;
                 render();
                 return;
             case "<EMOJI>":
@@ -1666,6 +1705,62 @@ public class BanglaIME extends InputMethodService {
 
     // ---------- Banglish converter (approximate) ----------
 
+    // Banglish: common words with correct spelling (looked up before the rules)
+    private static final HashMap<String, String> COMMON = new HashMap<String, String>();
+
+    static {
+        String[] p = {
+        "আমি", "ami", "তুমি", "tumi", "আপনি", "apni", "সে", "se",
+        "আমরা", "amra", "তোমরা", "tomra", "তারা", "tara", "আমার", "amar",
+        "তোমার", "tomar", "আপনার", "apnar", "তার", "tar", "আমাকে", "amake",
+        "তোমাকে", "tomake", "আপনাকে", "apnake", "কি", "ki", "কী", "ki",
+        "কেমন", "kemon", "কেন", "keno", "কোথায়", "kothay", "কখন", "kokhon",
+        "কবে", "kobe", "কে", "ke", "কাকে", "kake", "এখন", "ekhon",
+        "তখন", "tokhon", "আজ", "aj", "কাল", "kal", "আছি", "achi",
+        "আছো", "acho", "আছেন", "achen", "আছে", "ache", "নেই", "nei",
+        "না", "na", "হ্যাঁ", "hyan", "ঠিক", "thik", "ভালো", "bhalo",
+        "ভাল", "bhalo", "খারাপ", "kharap", "খুব", "khub", "একটু", "ektu",
+        "একটা", "ekta", "দুটো", "duto", "ধন্যবাদ", "dhonnobad", "বাংলা", "bangla",
+        "ইংরেজি", "ingreji", "ভাই", "bhai", "বোন", "bon", "মা", "ma",
+        "বাবা", "baba", "দাদা", "dada", "দিদি", "didi", "বন্ধু", "bondhu",
+        "টাকা", "taka", "ফোন", "phone", "করছি", "korchi", "করছো", "korcho",
+        "করছেন", "korchen", "করি", "kori", "করো", "koro", "করব", "korbo",
+        "করবো", "korbo", "করেছি", "korechi", "যাচ্ছি", "jachchi", "যাবো", "jabo",
+        "যাব", "jabo", "যাই", "jai", "আসছি", "aschi", "আসবো", "asbo",
+        "আসো", "asho", "এসো", "esho", "বলো", "bolo", "বলছি", "bolchi",
+        "বলব", "bolbo", "শোনো", "shono", "দেখো", "dekho", "দেখি", "dekhi",
+        "খাবো", "khabo", "খেয়েছি", "kheyechi", "পারি", "pari", "পারো", "paro",
+        "পারব", "parbo", "পারবো", "parbo", "পারছি", "parchi", "জানি", "jani",
+        "জানো", "jano", "চাই", "chai", "চাও", "chao", "দাও", "dao",
+        "নাও", "nao", "হবে", "hobe", "হয়", "hoy", "হয়েছে", "hoyeche",
+        "হচ্ছে", "hochche", "থাকি", "thaki", "থাকো", "thako", "থাকবো", "thakbo",
+        "আর", "ar", "আবার", "abar", "কিন্তু", "kintu", "তাই", "tai",
+        "যদি", "jodi", "তাহলে", "tahole", "এবং", "ebong", "অথবা", "athoba",
+        "এই", "ei", "ওই", "oi", "সেই", "sei", "এটা", "eta",
+        "ওটা", "ota", "সেটা", "seta", "এখানে", "ekhane", "ওখানে", "okhane",
+        "সেখানে", "sekhane", "সাথে", "sathe", "জন্য", "jonno", "থেকে", "theke",
+        "পর", "por", "আগে", "age", "পরে", "pore", "সব", "sob",
+        "সবাই", "sobai", "কিছু", "kichhu", "কিছুই", "kichhui", "অনেক", "onek",
+        "নতুন", "notun", "পুরনো", "purono", "রাত", "rat", "দিন", "din",
+        "সকাল", "sokal", "বিকাল", "bikal", "সন্ধ্যা", "sondhya", "নাম", "nam",
+        "মানুষ", "manush", "ভালোবাসি", "bhalobashi", "ভালোবাসা", "bhalobasha", "সুন্দর", "sundor",
+        "বাড়ি", "bari", "কাজ", "kaj", "পড়ি", "pori", "পড়ছি", "porchi",
+        "লিখি", "likhi", "লিখছি", "likhchi", "ঘুম", "ghum", "অফিস", "office",
+        "স্কুল", "school", "মোবাইল", "mobile"
+        };
+        for (int i = 0; i + 1 < p.length; i += 2) {
+            COMMON.put(p[i], p[i + 1]);
+        }
+    }
+
+    private String bnWordFixed(String w) {
+        String r = COMMON.get(w);
+        if (r != null) {
+            return r;
+        }
+        return bnWord(w);
+    }
+
     private String toBanglish(String s) {
         StringBuilder out = new StringBuilder();
         StringBuilder run = new StringBuilder();
@@ -1675,7 +1770,7 @@ public class BanglaIME extends InputMethodService {
                 run.append(c);
             } else {
                 if (run.length() > 0) {
-                    out.append(bnWord(run.toString()));
+                    out.append(bnWordFixed(run.toString()));
                     run.setLength(0);
                 }
                 if (c == '\u0964') {
@@ -1686,7 +1781,7 @@ public class BanglaIME extends InputMethodService {
             }
         }
         if (run.length() > 0) {
-            out.append(bnWord(run.toString()));
+            out.append(bnWordFixed(run.toString()));
         }
         return out.toString();
     }
