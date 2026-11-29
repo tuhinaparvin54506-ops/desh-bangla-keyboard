@@ -61,12 +61,15 @@ public class BanglaIME extends InputMethodService {
     private int mode = EN;
     private int prevMode = EN;
     private boolean shift = false;
+    private boolean capsLock = false;
+    private long lastShiftTap = 0;
+    private int symPage = 0;
     private boolean listening = false;
     private boolean voiceBar = false;
     private int voiceLang = VL_BN;
     private String statusMsg = MSG_TAP;
     private boolean trOn = false;
-    private int emoCat = 0;
+    private int emoCat = 1;
     private StringBuilder bnBuf = new StringBuilder();
     private TextView trPreview;
     private String trVoiceText = "";
@@ -106,9 +109,16 @@ public class BanglaIME extends InputMethodService {
         {"1", "2", "3", "4", "5", "6", "7", "8", "9", "0"},
         {"১", "২", "৩", "৪", "৫", "৬", "৭", "৮", "৯", "০"},
         {"@", "#", "$", "%", "&", "-", "+", "(", ")", "/"},
-        {"*", "\"", "'", ":", ";", "!", "?", "\u09F3", "<DEL>"}
+        {"<PAGE>", "*", "\"", "'", ":", ";", "!", "?", "\u09F3", "<DEL>"}
     };
 
+
+    private static final String[][] SYM2_ROWS = {
+        {"~", "`", "|", "\u2022", "\u221A", "\u03C0", "\u00F7", "\u00D7", "\u00B6", "\u2206"},
+        {"\u00A3", "\u00A2", "\u20AC", "\u00A5", "^", "\u00B0", "=", "{", "}", "\\"},
+        {"\u00A9", "\u00AE", "\u2122", "\u2713", "[", "]", "\u00AB", "\u00BB", "\u2260", "\u2248"},
+        {"<PAGE>", "\u00A1", "\u00BF", "_", "\u2026", "\u00A7", "\u2116", "<DEL>"}
+    };
 
     private static final String[][] NUM_ROWS = {
         {"1", "2", "3", "<BACK>"},
@@ -117,13 +127,21 @@ public class BanglaIME extends InputMethodService {
         {".", "0", "<SPACE>", "<ENTER>"}
     };
 
-    // Emoji data (space separated)
-    private static final String[] EMO_TABS = {"\uD83D\uDE00", "\uD83D\uDC4D", "\uD83D\uDC36", "\uD83C\uDF4E"};
+    // Emoji data (space separated). Tab 0 = Recent (saved on the phone)
+    private static final String[] EMO_TABS = {
+        "\uD83D\uDD52", "\uD83D\uDE00", "\uD83D\uDC4D", "\uD83D\uDC36", "\uD83C\uDF4E",
+        "\u26BD", "\uD83D\uDE97", "\u2764", "\uD83C\uDFF3"
+    };
     private static final String[] EMO_LISTS = {
+        "",
         "😀 😃 😄 😁 😆 😅 😂 🤣 😊 😇 🙂 🙃 😉 😍 🥰 😘 😗 😋 😜 🤪 😎 🤩 🥳 😏 😒 😞 😔 😟 😕 🙁 😣 😖 😫 😩 🥺 😢 😭 😤 😠 😡 🤬 😱 😨 😰 😥 😓 🤗 🤔 🤭 🤫 😶 😐 😑 😬 🙄 😯 😴 🤤 😷 🤒 🤕 🤢 🥵 🥶 🤯 🥴 😵",
         "👍 👎 👌 ✌ 🤞 🤟 🤘 🤙 👈 👉 👆 👇 ☝ ✋ 🤚 🖐 👋 👏 🙌 👐 🤲 🤝 🙏 ✍ 💪 ❤ 🧡 💛 💚 💙 💜 🖤 🤍 🤎 💔 ❣ 💕 💞 💓 💗 💖 💘 💝 💯 ✨ 🔥 ⭐ 🌟 🎉 🎊",
         "🐶 🐱 🐭 🐹 🐰 🦊 🐻 🐼 🐨 🐯 🦁 🐮 🐷 🐸 🐵 🐔 🐧 🐦 🐤 🦆 🦅 🦉 🐺 🐴 🦄 🐝 🦋 🐌 🐞 🐢 🐍 🐙 🐠 🐬 🐳 🌸 🌹 🌻 🌼 🌷 🌱 🌴 🌳 🍀 🍁 🌈 ☀ 🌙 ☁ ⚡ ❄ 🌊",
-        "🍎 🍊 🍌 🍉 🍇 🍓 🍒 🍑 🥭 🍍 🥥 🥝 🍅 🥕 🌽 🍞 🧀 🍗 🍔 🍟 🍕 🌭 🥪 🌮 🍜 🍛 🍣 🍦 🍩 🍪 🎂 🍫 🍬 ☕ 🍵 🥤 ⚽ 🏏 🎮 🎵 🎧 📱 💻 📷 🎁 💰 📚 ✏ 🔑 🏠 🚗 ✈ ⏰"
+        "🍎 🍊 🍌 🍉 🍇 🍓 🍒 🍑 🥭 🍍 🥥 🥝 🍅 🥕 🌽 🍞 🧀 🍗 🍔 🍟 🍕 🌭 🥪 🌮 🍜 🍛 🍣 🍦 🍩 🍪 🎂 🍫 🍬 ☕ 🍵 🥤 🍺 🍷 🥛 🍯 🥚 🥞 🍖 🍤 🍙 🍚 🍲 🥗 🍿 🍰 🧁 🍭",
+        "⚽ 🏀 🏈 ⚾ 🎾 🏐 🏉 🎱 🏓 🏸 🏏 🏑 🥊 🥋 🎯 ⛳ 🎣 🎮 🎲 🎭 🎨 🎬 🎤 🎧 🎵 🎶 🎸 🎹 🥁 🎻 🏆 🥇 🥈 🥉 🏅 🎖 🎪 🎳 ♟ 🧩",
+        "🚗 🚕 🚌 🚎 🏎 🚓 🚑 🚒 🚚 🚜 🏍 🛵 🚲 🛴 🚂 🚆 🚇 🚊 ✈ 🛫 🛬 🚀 🚁 ⛵ 🚤 🚢 ⚓ 🏠 🏡 🏢 🏥 🏦 🏫 🕌 ⛪ 🕍 🗼 🗽 🗻 🏖 🏝 🌋 ⛺ 🌍 🌏 🌃 🌆 🌉",
+        "❤ 🧡 💛 💚 💙 💜 🖤 🤍 🤎 💔 ❣ 💕 💞 💓 💗 💖 💘 💝 💯 ✅ ❌ ❓ ❗ ‼ ⭕ ⚠ 🔞 ♻ ✔ ➕ ➖ ➗ ✖ 💲 ™ © ® 🔴 🔵 ⚫ ⚪ 🔶 🔷 ▶ ⏸ ⏹ 🔔 🔕 💤 ♀ ♂ ⚡ 🔥",
+        "🇧🇩 🇮🇳 🇺🇸 🇬🇧 🇵🇰 🇳🇵 🇱🇰 🇧🇹 🇲🇻 🇦🇫 🇨🇳 🇯🇵 🇰🇷 🇸🇦 🇦🇪 🇶🇦 🇰🇼 🇴🇲 🇲🇾 🇸🇬 🇹🇭 🇮🇩 🇦🇺 🇨🇦 🇩🇪 🇫🇷 🇮🇹 🇪🇸 🇷🇺 🇧🇷 🇹🇷 🇪🇬 🇿🇦 🇳🇬 🇲🇽 🇦🇷 🇳🇱 🇸🇪 🇨🇭 🏳 🏴 🏁 🚩"
     };
 
     // Banglish (Bangla -> English letters) tables
@@ -174,6 +192,7 @@ public class BanglaIME extends InputMethodService {
         super.onStartInputView(info, restarting);
         bnBuf.setLength(0);
         shift = false;
+        capsLock = false;
         voiceBar = false;
         clipOpen = false;
         captureClip();
@@ -240,7 +259,7 @@ public class BanglaIME extends InputMethodService {
         } else if (mode == EN) {
             rows = EN_ROWS;
         } else {
-            rows = SYM_ROWS;
+            rows = (symPage == 0) ? SYM_ROWS : SYM2_ROWS;
         }
         for (int i = 0; i < rows.length; i++) {
             addRow(rows[i], i);
@@ -308,7 +327,7 @@ public class BanglaIME extends InputMethodService {
             TextView tv = new TextView(this);
             tv.setText(EMO_TABS[i]);
             tv.setGravity(Gravity.CENTER);
-            tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+            tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
             LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(
                     0, LinearLayout.LayoutParams.MATCH_PARENT, 1f);
             tp.setMargins(dp(3), dp(2), dp(3), dp(2));
@@ -333,7 +352,21 @@ public class BanglaIME extends InputMethodService {
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(176)));
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
-        String[] list = EMO_LISTS[emoCat].split(" ");
+        String[] list;
+        if (emoCat == 0) {
+            list = loadEmoRecent().toArray(new String[0]);
+            if (list.length == 0) {
+                TextView none = new TextView(this);
+                none.setText("এখনো কোনো ইমোজি ব্যবহার করোনি");
+                none.setTextColor(Color.parseColor(C_HINT));
+                none.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+                none.setGravity(Gravity.CENTER);
+                none.setPadding(0, dp(30), 0, 0);
+                col.addView(none);
+            }
+        } else {
+            list = EMO_LISTS[emoCat].split(" ");
+        }
         int perRow = 8;
         for (int i = 0; i < list.length; i += perRow) {
             LinearLayout r = new LinearLayout(this);
@@ -355,6 +388,7 @@ public class BanglaIME extends InputMethodService {
                             InputConnection ic = getCurrentInputConnection();
                             if (ic != null) {
                                 ic.commitText(em, 1);
+                                addEmoRecent(em);
                             }
                         }
                     });
@@ -366,6 +400,37 @@ public class BanglaIME extends InputMethodService {
         sv.addView(col);
         box.addView(sv);
         return box;
+    }
+
+    private ArrayList<String> loadEmoRecent() {
+        ArrayList<String> out = new ArrayList<String>();
+        String raw = getSharedPreferences("desh_emoji", MODE_PRIVATE).getString("recent", "");
+        if (raw.length() > 0) {
+            String[] parts = raw.split(" ");
+            for (int i = 0; i < parts.length; i++) {
+                if (parts[i].length() > 0) {
+                    out.add(parts[i]);
+                }
+            }
+        }
+        return out;
+    }
+
+    private void addEmoRecent(String em) {
+        ArrayList<String> l = loadEmoRecent();
+        l.remove(em);
+        l.add(0, em);
+        while (l.size() > 32) {
+            l.remove(l.size() - 1);
+        }
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < l.size(); i++) {
+            if (i > 0) {
+                sb.append(' ');
+            }
+            sb.append(l.get(i));
+        }
+        getSharedPreferences("desh_emoji", MODE_PRIVATE).edit().putString("recent", sb.toString()).apply();
     }
 
     private GradientDrawable pill(String color, int radiusDp) {
@@ -918,6 +983,8 @@ public class BanglaIME extends InputMethodService {
         boolean special = key.startsWith("<");
         if (key.equals("<ENTER>")) {
             f.setBackground(bg(C_ENTER, C_ENTER_PRESSED));
+        } else if (key.equals("<SHIFT>") && shift) {
+            f.setBackground(bg(C_ENTER, C_ENTER_PRESSED));
         } else if (special) {
             f.setBackground(bg(C_SPECIAL, C_SPECIAL_PRESSED));
         } else {
@@ -962,6 +1029,7 @@ public class BanglaIME extends InputMethodService {
         f.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
+                v.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);
                 handleKey(key);
             }
         });
@@ -980,6 +1048,7 @@ public class BanglaIME extends InputMethodService {
                     int a = ev.getActionMasked();
                     if (a == MotionEvent.ACTION_DOWN) {
                         v.setPressed(true);
+                        v.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);
                         handleKey("<DEL>");
                         v.postDelayed(repeat, 320);
                     } else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
@@ -1008,7 +1077,7 @@ public class BanglaIME extends InputMethodService {
     private String labelOf(String key) {
         switch (key) {
             case "<SHIFT>":
-                return shift ? "\u21EA" : "\u21E7";
+                return capsLock ? "\u21EA" : "\u21E7";
             case "<DEL>":
                 return "\u232B";
             case "<ENTER>":
@@ -1017,6 +1086,8 @@ public class BanglaIME extends InputMethodService {
                 return (mode == NUMP) ? "_" : "Desh Keyboard";
             case "<NUM>":
                 return "12\n34";
+            case "<PAGE>":
+                return (symPage == 0) ? "1/2" : "2/2";
             case "<SYM>":
                 return "?123";
             case "<EMOJI>":
@@ -1069,12 +1140,27 @@ public class BanglaIME extends InputMethodService {
             case "<SPACE>":
                 ic.commitText(" ", 1);
                 return;
-            case "<SHIFT>":
-                shift = !shift;
+            case "<SHIFT>": {
+                long now = System.currentTimeMillis();
+                if (capsLock) {
+                    capsLock = false;
+                    shift = false;
+                } else if (shift && now - lastShiftTap < 450) {
+                    capsLock = true;
+                } else {
+                    shift = !shift;
+                }
+                lastShiftTap = now;
+                render();
+                return;
+            }
+            case "<PAGE>":
+                symPage = 1 - symPage;
                 render();
                 return;
             case "<SYM>":
                 prevMode = mode;
+                symPage = 0;
                 mode = SYM;
                 render();
                 return;
@@ -1101,8 +1187,10 @@ public class BanglaIME extends InputMethodService {
         }
         if (mode == EN && shift) {
             ic.commitText(key.toUpperCase(), 1);
-            shift = false;
-            render();
+            if (!capsLock) {
+                shift = false;
+                render();
+            }
             return;
         }
         ic.commitText(key, 1);
