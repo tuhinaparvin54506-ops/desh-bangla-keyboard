@@ -913,7 +913,7 @@ public class BanglaIME extends InputMethodService {
     private void addRow(String[] keys, int rowIndex) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
-        int h = (mode == BN) ? dp(42) : (mode == NUMP ? dp(54) : dp(48));
+        int h = (int) (((mode == BN) ? dp(42) : (mode == NUMP ? dp(54) : dp(48))) * heightScale());
         row.setLayoutParams(new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, h));
         boolean halfPad = (mode == EN && rowIndex == 1);
@@ -1040,7 +1040,7 @@ public class BanglaIME extends InputMethodService {
         f.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                v.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);
+                keyFeedback(v, key);
                 handleKey(key);
             }
         });
@@ -1059,7 +1059,7 @@ public class BanglaIME extends InputMethodService {
                     int a = ev.getActionMasked();
                     if (a == MotionEvent.ACTION_DOWN) {
                         v.setPressed(true);
-                        v.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);
+                        keyFeedback(v, "<DEL>");
                         handleKey("<DEL>");
                         v.postDelayed(repeat, 320);
                     } else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
@@ -1975,6 +1975,42 @@ public class BanglaIME extends InputMethodService {
         g.setColor(Color.parseColor(color));
         g.setCornerRadius(dp(8));
         return g;
+    }
+
+    // ---------- সেটিংস: কিবোর্ডের উচ্চতা, শব্দ ও ভাইব্রেশন (SetupActivity থেকে সেভ হয়) ----------
+
+    // 0 = ছোট, 1 = মাঝারি (আগের মতো), 2 = বড়
+    private float heightScale() {
+        int h = getSharedPreferences("desh_settings", MODE_PRIVATE).getInt("height", 1);
+        if (h == 0) {
+            return 0.85f;
+        }
+        if (h == 2) {
+            return 1.15f;
+        }
+        return 1f;
+    }
+
+    private void keyFeedback(View v, String key) {
+        android.content.SharedPreferences sp = getSharedPreferences("desh_settings", MODE_PRIVATE);
+        if (sp.getBoolean("vibrate", true)) {
+            v.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP,
+                    android.view.HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+        }
+        if (sp.getBoolean("sound", false)) {
+            AudioManager am = (AudioManager) getSystemService(AUDIO_SERVICE);
+            if (am != null) {
+                int fx = AudioManager.FX_KEYPRESS_STANDARD;
+                if (key.equals("<SPACE>")) {
+                    fx = AudioManager.FX_KEYPRESS_SPACEBAR;
+                } else if (key.equals("<DEL>")) {
+                    fx = AudioManager.FX_KEYPRESS_DELETE;
+                } else if (key.equals("<ENTER>")) {
+                    fx = AudioManager.FX_KEYPRESS_RETURN;
+                }
+                am.playSoundEffect(fx);
+            }
+        }
     }
 
     private int dp(int v) {
