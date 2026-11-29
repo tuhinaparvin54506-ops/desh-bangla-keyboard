@@ -66,6 +66,10 @@ public class BanglaIME extends InputMethodService {
     private StringBuilder bnBuf = new StringBuilder();
     private TextView trPreview;
     private String trVoiceText = "";
+    private int trPrevMode = EN;
+    private boolean keepOn = false;
+    private int failCount = 0;
+    private long lastHeardAt = 0;
     private LinearLayout root;
     private SpeechRecognizer recognizer;
     private AudioManager audio;
@@ -144,6 +148,7 @@ public class BanglaIME extends InputMethodService {
     @Override
     public void onFinishInputView(boolean finishingInput) {
         super.onFinishInputView(finishingInput);
+        keepOn = false;
         bnBuf.setLength(0);
         if (recognizer != null && listening) {
             recognizer.cancel();
@@ -156,6 +161,7 @@ public class BanglaIME extends InputMethodService {
 
     @Override
     public void onDestroy() {
+        keepOn = false;
         unmuteBeep();
         if (recognizer != null) {
             recognizer.destroy();
@@ -166,7 +172,7 @@ public class BanglaIME extends InputMethodService {
 
     private void render() {
         root.removeAllViews();
-        root.addView(voiceBar ? voiceTop() : (trOn ? translitTop() : topBar()));
+        root.addView(voiceBar ? voiceTop() : (trOn ? translitPanel() : topBar()));
         if (mode == EMO) {
             root.addView(emojiPanel());
             addRow(new String[]{"<BACK>", "<SPACE>", "<DEL>", "<ENTER>"}, -1);
@@ -194,7 +200,7 @@ public class BanglaIME extends InputMethodService {
         mic.setPadding(dp(9), dp(9), dp(9), dp(9));
         GradientDrawable circle = new GradientDrawable();
         circle.setShape(GradientDrawable.OVAL);
-        circle.setColor(Color.parseColor(listening ? "#E53935" : C_KEY));
+        circle.setColor(Color.parseColor(C_KEY));
         mic.setBackground(circle);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(40), dp(40));
         lp.setMargins(dp(4), dp(3), dp(6), dp(3));
@@ -382,13 +388,7 @@ public class BanglaIME extends InputMethodService {
         mic.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                if (listening) {
-                    if (recognizer != null) {
-                        recognizer.stopListening();
-                    }
-                } else if (voiceReady()) {
-                    startVoice();
-                }
+                toggleContinuous(voiceLang);
             }
         });
         row.addView(mic);
@@ -463,17 +463,7 @@ public class BanglaIME extends InputMethodService {
         mic.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                if (listening) {
-                    if (recognizer != null) {
-                        recognizer.stopListening();
-                    }
-                    return;
-                }
-                if (!voiceReady()) {
-                    return;
-                }
-                voiceLang = VL_BN;
-                startVoice();
+                toggleContinuous(VL_BN);
             }
         });
         row.addView(mic);
@@ -514,6 +504,174 @@ public class BanglaIME extends InputMethodService {
         return box;
     }
 
+    // ---------- Translate-style panel (Bangla -> Banglish), same look as the reference ----------
+
+    private GradientDrawable circleBg(String color) {
+        GradientDrawable g = new GradientDrawable();
+        g.setShape(GradientDrawable.OVAL);
+        g.setColor(Color.parseColor(color));
+        return g;
+    }
+
+    private View gridIcon() {
+        LinearLayout g = new LinearLayout(this);
+        g.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(dp(24), dp(24));
+        gp.setMargins(dp(14), 0, 0, 0);
+        g.setLayoutParams(gp);
+        for (int r = 0; r < 2; r++) {
+            LinearLayout line = new LinearLayout(this);
+            line.setOrientation(LinearLayout.HORIZONTAL);
+            line.setLayoutParams(new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+            for (int c = 0; c < 2; c++) {
+                View sq = new View(this);
+                GradientDrawable d = new GradientDrawable();
+                d.setColor(Color.TRANSPARENT);
+                d.setStroke(dp(2), Color.parseColor("#D5DBDA"));
+                d.setCornerRadius(dp(4));
+                sq.setBackground(d);
+                LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(
+                        0, LinearLayout.LayoutParams.MATCH_PARENT, 1f);
+                sp.setMargins(dp(1), dp(1), dp(1), dp(1));
+                sq.setLayoutParams(sp);
+                line.addView(sq);
+            }
+            g.addView(line);
+        }
+        return g;
+    }
+
+    private View translitPanel() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setLayoutParams(new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        // সারি ১: বাংলা  ⇄  Banglish ........ ✕
+        LinearLayout row1 = new LinearLayout(this);
+        row1.setOrientation(LinearLayout.HORIZONTAL);
+        row1.setGravity(Gravity.CENTER_VERTICAL);
+        row1.setLayoutParams(new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(46)));
+
+        TextView src = trPill("বাংলা", false);
+        src.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (mode != BN) {
+                    mode = BN;
+                    shift = false;
+                    render();
+                }
+            }
+        });
+        row1.addView(src);
+
+        TextView swap = new TextView(this);
+        swap.setText("\u21C4");
+        swap.setTextColor(Color.WHITE);
+        swap.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+        swap.setGravity(Gravity.CENTER);
+        swap.setBackground(circleBg(C_SPECIAL));
+        LinearLayout.LayoutParams swp = new LinearLayout.LayoutParams(dp(40), dp(40));
+        swp.setMargins(dp(3), 0, dp(3), 0);
+        swap.setLayoutParams(swp);
+        row1.addView(swap);
+
+        row1.addView(trPill("Banglish", false));
+
+        View sp1 = new View(this);
+        sp1.setLayoutParams(new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.MATCH_PARENT, 1f));
+        row1.addView(sp1);
+
+        TextView close = new TextView(this);
+        close.setText("\u2715");
+        close.setTextColor(Color.WHITE);
+        close.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+        close.setGravity(Gravity.CENTER);
+        close.setBackground(circleBg(C_SPECIAL));
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(dp(40), dp(40));
+        cp.setMargins(dp(2), 0, dp(6), 0);
+        close.setLayoutParams(cp);
+        close.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                closeTranslit();
+            }
+        });
+        row1.addView(close);
+        box.addView(row1);
+
+        // সারি ২: বড় গোল কোণার বক্স
+        trPreview = new TextView(this);
+        trPreview.setGravity(Gravity.CENTER_VERTICAL);
+        trPreview.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        trPreview.setMaxLines(2);
+        trPreview.setPadding(dp(16), 0, dp(16), 0);
+        GradientDrawable boxBg = new GradientDrawable();
+        boxBg.setColor(Color.parseColor(C_SPECIAL));
+        boxBg.setCornerRadius(dp(22));
+        boxBg.setStroke(dp(1), Color.parseColor("#3A4846"));
+        trPreview.setBackground(boxBg);
+        LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(54));
+        pp.setMargins(dp(4), dp(2), dp(4), dp(2));
+        trPreview.setLayoutParams(pp);
+        updatePreview();
+        box.addView(trPreview);
+
+        // সারি ৩: চার-ঘরের আইকন ........ Speak 🎤
+        LinearLayout row3 = new LinearLayout(this);
+        row3.setOrientation(LinearLayout.HORIZONTAL);
+        row3.setGravity(Gravity.CENTER_VERTICAL);
+        row3.setLayoutParams(new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(46)));
+        row3.addView(gridIcon());
+
+        View sp3 = new View(this);
+        sp3.setLayoutParams(new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.MATCH_PARENT, 1f));
+        row3.addView(sp3);
+
+        LinearLayout speak = new LinearLayout(this);
+        speak.setOrientation(LinearLayout.HORIZONTAL);
+        speak.setGravity(Gravity.CENTER);
+        speak.setBackground(pill(C_KEY, 22));
+        speak.setPadding(dp(20), 0, dp(16), 0);
+        LinearLayout.LayoutParams spk = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, dp(42));
+        spk.setMargins(0, 0, dp(6), 0);
+        speak.setLayoutParams(spk);
+
+        TextView sl = new TextView(this);
+        sl.setText("Speak");
+        sl.setTextColor(Color.WHITE);
+        sl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        sl.setTypeface(null, android.graphics.Typeface.BOLD);
+        speak.addView(sl);
+
+        ImageView mi = new ImageView(this);
+        mi.setImageResource(R.drawable.ic_mic);
+        mi.setColorFilter(Color.WHITE);
+        mi.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        LinearLayout.LayoutParams mip = new LinearLayout.LayoutParams(dp(22), dp(22));
+        mip.setMargins(dp(8), 0, 0, 0);
+        mi.setLayoutParams(mip);
+        speak.addView(mi);
+
+        speak.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                toggleContinuous(VL_BN);
+            }
+        });
+        row3.addView(speak);
+        box.addView(row3);
+        return box;
+    }
+
     private void updatePreview() {
         if (trPreview == null) {
             return;
@@ -521,14 +679,14 @@ public class BanglaIME extends InputMethodService {
         if (bnBuf.length() > 0) {
             trPreview.setText(bnBuf.toString());
             trPreview.setTextColor(Color.WHITE);
-        } else if (listening) {
+        } else if (listening || keepOn) {
             trPreview.setText(statusMsg);
             trPreview.setTextColor(Color.parseColor(C_ACCENT));
         } else if (trVoiceText.length() > 0) {
             trPreview.setText(trVoiceText);
             trPreview.setTextColor(Color.WHITE);
         } else {
-            trPreview.setText("মাইক টিপে বাংলা বলুন, Banglish লেখা হবে।");
+            trPreview.setText("Banglish-এর জন্য এখানে টাইপ করুন/কথা বলুন।");
             trPreview.setTextColor(Color.parseColor(C_HINT));
         }
     }
@@ -537,10 +695,19 @@ public class BanglaIME extends InputMethodService {
         trOn = true;
         bnBuf.setLength(0);
         trVoiceText = "";
+        if (mode != BN) {
+            trPrevMode = (mode == EN) ? EN : prevMode;
+            mode = BN;
+            shift = false;
+        } else {
+            trPrevMode = BN;
+        }
         render();
     }
 
     private void closeTranslit() {
+        keepOn = false;
+        unmuteBeep();
         if (recognizer != null && listening) {
             recognizer.cancel();
             listening = false;
@@ -553,6 +720,10 @@ public class BanglaIME extends InputMethodService {
         }
         bnBuf.setLength(0);
         trOn = false;
+        if (mode == BN && trPrevMode != BN) {
+            mode = trPrevMode;
+            shift = false;
+        }
         render();
     }
 
@@ -928,6 +1099,9 @@ public class BanglaIME extends InputMethodService {
             return;
         }
         voiceBar = true;
+        keepOn = true;
+        failCount = 0;
+        lastHeardAt = System.currentTimeMillis();
         startVoice();
     }
 
@@ -942,6 +1116,7 @@ public class BanglaIME extends InputMethodService {
         if (recognizer != null && listening) {
             recognizer.cancel();
         }
+        keepOn = false;
         listening = false;
         unmuteBeep();
         voiceBar = false;
@@ -974,12 +1149,54 @@ public class BanglaIME extends InputMethodService {
         }
     }
 
+    // মাইক একবার চালু করলে নিজে থেকে বন্ধ হয় না। আবার টিপলে, ✕ টিপলে বা কীবোর্ড বন্ধ করলে থামে।
+    private void toggleContinuous(int lang) {
+        if (listening || keepOn) {
+            stopContinuous();
+            return;
+        }
+        if (!voiceReady()) {
+            return;
+        }
+        voiceLang = lang;
+        keepOn = true;
+        failCount = 0;
+        lastHeardAt = System.currentTimeMillis();
+        startVoice();
+    }
+
+    private void stopContinuous() {
+        keepOn = false;
+        if (listening && recognizer != null) {
+            recognizer.stopListening();
+            return;
+        }
+        unmuteBeep();
+        statusMsg = MSG_TAP;
+        render();
+    }
+
+    private void restartLater(long delayMs) {
+        if (root == null) {
+            return;
+        }
+        root.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                if (keepOn && !listening) {
+                    startVoice();
+                }
+            }
+        }, delayMs);
+    }
+
     private void startVoice() {
         if (recognizer == null) {
             recognizer = SpeechRecognizer.createSpeechRecognizer(this);
             recognizer.setRecognitionListener(new RecognitionListener() {
                 @Override
                 public void onReadyForSpeech(Bundle params) {
+                    failCount = 0;
                     statusMsg = MSG_SPEAK;
                     render();
                 }
@@ -1011,6 +1228,33 @@ public class BanglaIME extends InputMethodService {
                 @Override
                 public void onError(int error) {
                     listening = false;
+                    if (keepOn) {
+                        if (error == SpeechRecognizer.ERROR_NO_MATCH
+                                || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
+                            if (System.currentTimeMillis() - lastHeardAt < 5 * 60 * 1000L) {
+                                statusMsg = MSG_SPEAK;
+                                render();
+                                restartLater(250);
+                                return;
+                            }
+                            keepOn = false;
+                            toast("অনেকক্ষণ কিছু বলেননি, মাইক বন্ধ হলো।");
+                        } else if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY
+                                || error == SpeechRecognizer.ERROR_CLIENT) {
+                            failCount++;
+                            if (failCount <= 6) {
+                                if (recognizer != null) {
+                                    recognizer.destroy();
+                                    recognizer = null;
+                                }
+                                restartLater(600);
+                                return;
+                            }
+                            keepOn = false;
+                        } else {
+                            keepOn = false;
+                        }
+                    }
                     unmuteBeep();
                     statusMsg = MSG_TAP;
                     render();
@@ -1031,7 +1275,10 @@ public class BanglaIME extends InputMethodService {
                 @Override
                 public void onResults(Bundle results) {
                     listening = false;
-                    unmuteBeep();
+                    failCount = 0;
+                    if (!keepOn) {
+                        unmuteBeep();
+                    }
                     ArrayList<String> list =
                             results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
                     if (list != null && !list.isEmpty()) {
@@ -1055,6 +1302,13 @@ public class BanglaIME extends InputMethodService {
                             }
                         }
                     }
+                    if (keepOn) {
+                        lastHeardAt = System.currentTimeMillis();
+                        statusMsg = MSG_SPEAK;
+                        render();
+                        restartLater(250);
+                        return;
+                    }
                     statusMsg = MSG_TAP;
                     render();
                 }
@@ -1069,6 +1323,8 @@ public class BanglaIME extends InputMethodService {
         intent.putExtra(RecognizerIntent.EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE, true);
         intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false);
         intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+        intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 8000L);
+        intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 6000L);
         listening = true;
         statusMsg = MSG_WAIT;
         muteBeep();
