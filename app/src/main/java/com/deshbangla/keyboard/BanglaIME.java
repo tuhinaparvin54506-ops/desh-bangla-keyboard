@@ -679,6 +679,17 @@ public class BanglaIME extends InputMethodService {
         row1.setLayoutParams(new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(46)));
 
+        // বাংলা ⇄ Banglish ঠিক মাঝখানে আনার জন্য: ডানের ✕ বাটনের সমান ফাঁকা জায়গা বাঁ দিকেও রাখা হলো
+        View balance = new View(this);
+        balance.setLayoutParams(new LinearLayout.LayoutParams(
+                dp(48), LinearLayout.LayoutParams.MATCH_PARENT));
+        row1.addView(balance);
+
+        View spLeft = new View(this);
+        spLeft.setLayoutParams(new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.MATCH_PARENT, 1f));
+        row1.addView(spLeft);
+
         TextView src = trPill("বাংলা", false);
         row1.addView(src);
 
