@@ -4,6 +4,7 @@ import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
+import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Canvas;
@@ -793,8 +794,20 @@ public class SetupActivity extends Activity {
                         openTest("পরীক্ষা");
                     }
                 }));
-        card.addView(settingRow("কিবোর্ডের উচ্চতা", "কিবোর্ড ছোট-বড় করুন", true, null));
-        card.addView(settingRow("শব্দ ও ভাইব্রেশন", "কী টিপলে শব্দ বা কাঁপুনি", true, null));
+        card.addView(settingRow("কিবোর্ডের উচ্চতা", "কিবোর্ড ছোট-বড় করুন", false,
+                new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        showHeightDialog();
+                    }
+                }));
+        card.addView(settingRow("শব্দ ও ভাইব্রেশন", "কী টিপলে শব্দ বা কাঁপুনি", false,
+                new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        showFeedbackDialog();
+                    }
+                }));
         card.addView(settingRow("সম্পর্কে", "Desh Bangla Keyboard", false,
                 new View.OnClickListener() {
                     @Override
@@ -855,6 +868,45 @@ public class SetupActivity extends Activity {
     private void pickKeyboard() {
         InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
         imm.showInputMethodPicker();
+    }
+
+    // ================= কিবোর্ডের উচ্চতা / শব্দ ও ভাইব্রেশন =================
+
+    private void showHeightDialog() {
+        final android.content.SharedPreferences sp = getSharedPreferences("desh_settings", MODE_PRIVATE);
+        final String[] names = {"ছোট", "মাঝারি (আগের মতো)", "বড়"};
+        int cur = sp.getInt("height", 1);
+        new AlertDialog.Builder(this)
+                .setTitle("কিবোর্ডের উচ্চতা")
+                .setSingleChoiceItems(names, cur, new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface d, int which) {
+                        sp.edit().putInt("height", which).apply();
+                        Toast.makeText(SetupActivity.this,
+                                "সেভ হয়েছে। কিবোর্ড আবার খুললে নতুন মাপ দেখবেন।",
+                                Toast.LENGTH_SHORT).show();
+                        d.dismiss();
+                    }
+                })
+                .setNegativeButton("বন্ধ করুন", null)
+                .show();
+    }
+
+    private void showFeedbackDialog() {
+        final android.content.SharedPreferences sp = getSharedPreferences("desh_settings", MODE_PRIVATE);
+        final String[] names = {"কী টিপলে শব্দ", "কী টিপলে ভাইব্রেশন"};
+        final boolean[] on = {sp.getBoolean("sound", false), sp.getBoolean("vibrate", true)};
+        new AlertDialog.Builder(this)
+                .setTitle("শব্দ ও ভাইব্রেশন")
+                .setMultiChoiceItems(names, on, new DialogInterface.OnMultiChoiceClickListener() {
+                    @Override
+                    public void onClick(DialogInterface d, int which, boolean checked) {
+                        on[which] = checked;
+                        sp.edit().putBoolean(which == 0 ? "sound" : "vibrate", checked).apply();
+                    }
+                })
+                .setPositiveButton("ঠিক আছে", null)
+                .show();
     }
 
     private void toastSoon() {
