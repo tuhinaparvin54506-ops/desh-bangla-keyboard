@@ -556,16 +556,6 @@ public class BanglaIME extends InputMethodService {
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(46)));
 
         TextView src = trPill("বাংলা", false);
-        src.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                if (mode != BN) {
-                    mode = BN;
-                    shift = false;
-                    render();
-                }
-            }
-        });
         row1.addView(src);
 
         TextView swap = new TextView(this);
@@ -686,7 +676,7 @@ public class BanglaIME extends InputMethodService {
             trPreview.setText(trVoiceText);
             trPreview.setTextColor(Color.WHITE);
         } else {
-            trPreview.setText("Banglish-এর জন্য এখানে টাইপ করুন/কথা বলুন।");
+            trPreview.setText("Speak টিপে বাংলা বলুন, Banglish লেখা হবে।");
             trPreview.setTextColor(Color.parseColor(C_HINT));
         }
     }
@@ -695,13 +685,12 @@ public class BanglaIME extends InputMethodService {
         trOn = true;
         bnBuf.setLength(0);
         trVoiceText = "";
-        if (mode != BN) {
-            trPrevMode = (mode == EN) ? EN : prevMode;
-            mode = BN;
+        // কীবোর্ড সবসময় ইংরেজি থাকবে, বাংলা লেআউটে যাবে না
+        if (mode == BN) {
+            mode = EN;
             shift = false;
-        } else {
-            trPrevMode = BN;
         }
+        trPrevMode = EN;
         render();
     }
 
