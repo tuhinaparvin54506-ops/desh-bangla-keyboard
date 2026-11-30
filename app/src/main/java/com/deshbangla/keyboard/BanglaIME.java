@@ -102,6 +102,7 @@ public class BanglaIME extends InputMethodService {
     private String lastFixed = null;
     private String lastRejected = null;
     private final TextView[] slotViews = new TextView[3];
+    private final View[] dividerViews = new View[2];
     private boolean menuOpen = false;
     private String menuCtx = "";
     private boolean swiping = false;
@@ -2181,6 +2182,8 @@ public class BanglaIME extends InputMethodService {
         for (int i = 0; i < 3; i++) {
             slotViews[i] = null;
         }
+        dividerViews[0] = null;
+        dividerViews[1] = null;
         bar.addView(menuButton());
 
         boolean slots = (mode == EN || mode == BN) && !menuOpen;
@@ -2191,10 +2194,13 @@ public class BanglaIME extends InputMethodService {
             }
             for (int i = 0; i < 3; i++) {
                 if (i > 0) {
-                    bar.addView(divider());
+                    View dv = divider();
+                    dividerViews[i - 1] = dv;
+                    bar.addView(dv);
                 }
                 bar.addView(makeSlot(i));
             }
+            applySlotStyle();
         } else {
             addTray(bar, mode == EN || mode == BN);
         }
@@ -2267,10 +2273,8 @@ public class BanglaIME extends InputMethodService {
         }
         if (i == 1) {
             t.setTypeface(null, android.graphics.Typeface.BOLD);
-            t.setBackground(softBg(30, 12));
-        } else {
-            t.setBackground(softBg(0, 12));
         }
+        t.setBackground(softBg(0, 12));
         t.setText(i < sugs.length ? sugs[i] : "");
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(36), 1f);
         lp.setMargins(dp(3), 0, dp(3), 0);
@@ -2278,6 +2282,9 @@ public class BanglaIME extends InputMethodService {
         t.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
+                if (i >= sugs.length || sugs[i].length() == 0) {
+                    return;
+                }
                 keyFeedback(v, "<TAP>");
                 applySuggestion(i);
             }
@@ -2345,6 +2352,23 @@ public class BanglaIME extends InputMethodService {
                     t.animate().alpha(1f).setDuration(140).start();
                 }
             }
+        }
+        applySlotStyle();
+    }
+
+    // খালি থাকলে বার পরিষ্কার: হাইলাইট ও দাগ শুধু শব্দ থাকলেই দেখায়
+    private void applySlotStyle() {
+        boolean[] has = new boolean[3];
+        for (int i = 0; i < 3; i++) {
+            has[i] = i < sugs.length && sugs[i] != null && sugs[i].length() > 0;
+        }
+        for (int i = 0; i < 2; i++) {
+            if (dividerViews[i] != null) {
+                dividerViews[i].setVisibility((has[i] && has[i + 1]) ? View.VISIBLE : View.INVISIBLE);
+            }
+        }
+        if (slotViews[1] != null) {
+            slotViews[1].setBackground(softBg(has[1] ? 30 : 0, 12));
         }
     }
 
@@ -2438,8 +2462,7 @@ public class BanglaIME extends InputMethodService {
     }
 
     private String[] defaultSugs() {
-        String[] r = WordList.next("", mode == BN, true);
-        return new String[]{r[1], r[0], r[2]};
+        return new String[]{"", "", ""};
     }
 
     private void applySuggestion(int i) {
