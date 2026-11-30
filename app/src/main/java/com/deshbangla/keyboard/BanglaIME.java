@@ -7,7 +7,10 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
@@ -128,6 +131,53 @@ public class BanglaIME extends InputMethodService {
         ClipEntry(String text, boolean pinned) {
             this.text = text;
             this.pinned = pinned;
+        }
+    }
+
+    // পরিষ্কার ক্লিপবোর্ড আইকন (বক্স/বর্ডার ছাড়া)
+    private static class ClipGlyph extends View {
+        private final int iconColor;
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF boardRect = new RectF();
+        private final RectF clipRect = new RectF();
+
+        ClipGlyph(Context context, int iconColor) {
+            super(context);
+            this.iconColor = iconColor;
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float w = getWidth();
+            float h = getHeight();
+            float stroke = Math.max(1.8f, Math.min(w, h) * 0.085f);
+
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(stroke);
+            paint.setColor(iconColor);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStrokeJoin(Paint.Join.ROUND);
+
+            float padX = w * 0.23f;
+            float topY = h * 0.24f;
+            float botY = h * 0.84f;
+            boardRect.set(padX, topY, w - padX, botY);
+            canvas.drawRoundRect(boardRect, stroke * 1.4f, stroke * 1.4f, paint);
+
+            float clipW = (w - padX * 2f) * 0.44f;
+            float cx = w * 0.5f;
+            clipRect.set(cx - clipW * 0.5f, h * 0.14f, cx + clipW * 0.5f, topY + stroke * 1.3f);
+            paint.setStyle(Paint.Style.FILL);
+            canvas.drawRoundRect(clipRect, stroke, stroke, paint);
+
+            paint.setStyle(Paint.Style.STROKE);
+            float lineLeft = padX + (w - padX * 2f) * 0.24f;
+            float lineRight = w - padX - (w - padX * 2f) * 0.24f;
+            float y1 = h * 0.47f;
+            float y2 = h * 0.63f;
+            canvas.drawLine(lineLeft, y1, lineRight, y1, paint);
+            canvas.drawLine(lineLeft, y2, lineRight, y2, paint);
         }
     }
 
@@ -1348,7 +1398,7 @@ public class BanglaIME extends InputMethodService {
         }
     }
 
-    // ---------- Mic pulse + Clipboard (English UI & Card/Grid Panel) ----------
+    // ---------- Mic pulse + Clipboard (Clean Borderless Logo + English Panel) ----------
 
     private void applyPulse(float lvl) {
         if (pulseView == null) {
@@ -1381,34 +1431,36 @@ public class BanglaIME extends InputMethodService {
     }
 
     private View makeClipBtn() {
-        View clip;
+        FrameLayout btn = new FrameLayout(this);
+        btn.setClickable(true);
+        btn.setBackgroundColor(Color.TRANSPARENT);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(38), dp(38));
+        lp.setMargins(dp(3), dp(3), dp(3), dp(3));
+        btn.setLayoutParams(lp);
+
         int resId = getResources().getIdentifier("ic_clipboard", "drawable", getPackageName());
         if (resId != 0) {
             ImageView iv = new ImageView(this);
             iv.setImageResource(resId);
             iv.setColorFilter(cTxt);
             iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            iv.setPadding(dp(8), dp(7), dp(8), dp(7));
-            clip = iv;
+            if (imgOn) {
+                iv.setAlpha(0.95f);
+            }
+            btn.addView(iv, new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER));
         } else {
-            TextView tv = new TextView(this);
-            tv.setText("\uD83D\uDCCB");
-            tv.setTextColor(cTxt);
-            tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-            tv.setGravity(Gravity.CENTER);
-            clip = tv;
+            ClipGlyph glyph = new ClipGlyph(this, cTxt);
+            btn.addView(glyph, new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER));
         }
-        clip.setBackground(pill(C_KEY, 12));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(38), dp(34));
-        lp.setMargins(dp(3), dp(3), dp(3), dp(3));
-        clip.setLayoutParams(lp);
-        clip.setOnClickListener(new View.OnClickListener() {
+
+        btn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
+                keyFeedback(v, "<TAP>");
                 openClip();
             }
         });
-        return clip;
+        return btn;
     }
 
     private boolean isClipboardEnabled() {
@@ -1720,7 +1772,6 @@ public class BanglaIME extends InputMethodService {
         box.setLayoutParams(new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
-        // Top bar: ← Clipboard ....... + Add | [Toggle]
         LinearLayout head = new LinearLayout(this);
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
@@ -2666,7 +2717,7 @@ public class BanglaIME extends InputMethodService {
     }
 
     private void addTray(LinearLayout bar, boolean withClose) {
-        bar.addView(trayItem("\uD83D\uDCCB  Clipboard", 1f, new View.OnClickListener() {
+        bar.addView(trayItem("Clipboard", 1f, new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 menuOpen = false;
