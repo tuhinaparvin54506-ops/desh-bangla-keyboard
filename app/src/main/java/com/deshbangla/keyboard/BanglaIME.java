@@ -18,6 +18,8 @@ import android.inputmethodservice.InputMethodService;
 import android.media.AudioManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
@@ -45,6 +47,8 @@ import org.json.JSONObject;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class BanglaIME extends InputMethodService {
 
@@ -122,6 +126,10 @@ public class BanglaIME extends InputMethodService {
     private boolean clipOpen = false;
     private boolean addingClip = false;
     private ClipboardManager.OnPrimaryClipChangedListener clipListener;
+    private ArrayList<ClipEntry> clipCache = null;
+    private Boolean clipEnabledCache = null;
+    private final ExecutorService ioPool = Executors.newSingleThreadExecutor();
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     private static class ClipEntry {
         final String text;
@@ -308,6 +316,20 @@ public class BanglaIME extends InputMethodService {
     @Override
     public void onCreate() {
         super.onCreate();
+        ioPool.execute(new Runnable() {
+            @Override
+            public void run() {
+                final boolean en = getSharedPreferences("deshclip", MODE_PRIVATE).getBoolean("enabled", true);
+                final ArrayList<ClipEntry> loaded = loadClipEntriesFromDisk();
+                mainHandler.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        clipEnabledCache = en;
+                        clipCache = loaded;
+                    }
+                });
+            }
+        });
         try {
             ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
             if (cm != null) {
@@ -315,7 +337,7 @@ public class BanglaIME extends InputMethodService {
                     @Override
                     public void onPrimaryClipChanged() {
                         if (isClipboardEnabled()) {
-                            captureClip();
+                            captureClipFast();
                             if (clipOpen) {
                                 render();
                             }
@@ -354,9 +376,6 @@ public class BanglaIME extends InputMethodService {
         menuOpen = false;
         swiping = false;
         enterAction = (info == null) ? 0 : (info.imeOptions & EditorInfo.IME_MASK_ACTION);
-        if (isClipboardEnabled()) {
-            captureClip();
-        }
         statusMsg = MSG_TAP;
         if (root != null) {
             applyTheme();
@@ -393,6 +412,7 @@ public class BanglaIME extends InputMethodService {
             recognizer.destroy();
             recognizer = null;
         }
+        ioPool.shutdownNow();
         super.onDestroy();
     }
 
@@ -1525,11 +1545,22 @@ public class BanglaIME extends InputMethodService {
     }
 
     private boolean isClipboardEnabled() {
-        return getSharedPreferences("deshclip", MODE_PRIVATE).getBoolean("enabled", true);
+        if (clipEnabledCache != null) {
+            return clipEnabledCache.booleanValue();
+        }
+        boolean en = getSharedPreferences("deshclip", MODE_PRIVATE).getBoolean("enabled", true);
+        clipEnabledCache = en;
+        return en;
     }
 
-    private void setClipboardEnabled(boolean enabled) {
-        getSharedPreferences("deshclip", MODE_PRIVATE).edit().putBoolean("enabled", enabled).apply();
+    private void setClipboardEnabled(final boolean enabled) {
+        clipEnabledCache = enabled;
+        ioPool.execute(new Runnable() {
+            @Override
+            public void run() {
+                getSharedPreferences("deshclip", MODE_PRIVATE).edit().putBoolean("enabled", enabled).apply();
+            }
+        });
         if (enabled) {
             captureClipFast();
             shortToast("Clipboard turned on");
@@ -1542,10 +1573,25 @@ public class BanglaIME extends InputMethodService {
     private void openClip() {
         clipOpen = true;
         addingClip = false;
-        if (isClipboardEnabled()) {
-            captureClipFast();
-        }
         render();
+        if (isClipboardEnabled()) {
+            ioPool.execute(new Runnable() {
+                @Override
+                public void run() {
+                    if (clipCache == null) {
+                        clipCache = loadClipEntriesFromDisk();
+                    }
+                    mainHandler.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (clipOpen) {
+                                render();
+                            }
+                        }
+                    });
+                }
+            });
+        }
     }
 
     private void closeClip() {
@@ -1567,20 +1613,27 @@ public class BanglaIME extends InputMethodService {
             if (cm == null || !cm.hasPrimaryClip()) {
                 return;
             }
-            ClipData cd = cm.getPrimaryClip();
-            if (cd == null || cd.getItemCount() == 0) {
-                return;
-            }
             ClipDescription desc = cm.getPrimaryClipDescription();
             if (Build.VERSION.SDK_INT >= 26 && desc != null && desc.getExtras() != null
                     && desc.getExtras().getBoolean("android.content.extra.IS_SENSITIVE", false)) {
                 return;
             }
-            CharSequence t = cd.getItemAt(0).coerceToText(this);
+            if (desc != null && !desc.hasMimeType(ClipDescription.MIMETYPE_TEXT_PLAIN)
+                    && !desc.hasMimeType(ClipDescription.MIMETYPE_TEXT_HTML)) {
+                return;
+            }
+            ClipData cd = cm.getPrimaryClip();
+            if (cd == null || cd.getItemCount() == 0) {
+                return;
+            }
+            CharSequence t = cd.getItemAt(0).getText();
             if (t == null) {
                 return;
             }
             String s = t.toString();
+            if (s.length() > 4000) {
+                s = s.substring(0, 4000);
+            }
             if (s.trim().length() == 0) {
                 return;
             }
@@ -1590,6 +1643,14 @@ public class BanglaIME extends InputMethodService {
     }
 
     private ArrayList<ClipEntry> loadClipEntries() {
+        if (clipCache != null) {
+            return clipCache;
+        }
+        clipCache = loadClipEntriesFromDisk();
+        return clipCache;
+    }
+
+    private ArrayList<ClipEntry> loadClipEntriesFromDisk() {
         ArrayList<ClipEntry> out = new ArrayList<ClipEntry>();
         try {
             String raw = getSharedPreferences("deshclip", MODE_PRIVATE).getString("entries", "");
@@ -1625,19 +1686,25 @@ public class BanglaIME extends InputMethodService {
     }
 
     private void saveClipEntries(ArrayList<ClipEntry> list) {
-        try {
-            JSONArray arr = new JSONArray();
-            for (int i = 0; i < list.size(); i++) {
-                ClipEntry e = list.get(i);
-                JSONObject obj = new JSONObject();
-                obj.put("text", e.text);
-                obj.put("pinned", e.pinned);
-                arr.put(obj);
+        final ArrayList<ClipEntry> snap = new ArrayList<ClipEntry>(list);
+        ioPool.execute(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    JSONArray arr = new JSONArray();
+                    for (int i = 0; i < snap.size(); i++) {
+                        ClipEntry e = snap.get(i);
+                        JSONObject obj = new JSONObject();
+                        obj.put("text", e.text);
+                        obj.put("pinned", e.pinned);
+                        arr.put(obj);
+                    }
+                    getSharedPreferences("deshclip", MODE_PRIVATE).edit()
+                            .putString("entries", arr.toString()).apply();
+                } catch (Throwable e) {
+                }
             }
-            getSharedPreferences("deshclip", MODE_PRIVATE).edit()
-                    .putString("entries", arr.toString()).apply();
-        } catch (Throwable e) {
-        }
+        });
     }
 
     private void addClipHistory(String s) {
@@ -1645,7 +1712,7 @@ public class BanglaIME extends InputMethodService {
         boolean wasPinned = false;
         for (int i = list.size() - 1; i >= 0; i--) {
             if (list.get(i).text.equals(s)) {
-                if (i == 0 && list.get(i).pinned == wasPinned) {
+                if (i == 0 && !list.get(i).pinned) {
                     return;
                 }
                 wasPinned = wasPinned || list.get(i).pinned;
@@ -1659,7 +1726,7 @@ public class BanglaIME extends InputMethodService {
             }
         }
         list.add(insertAt, new ClipEntry(s, wasPinned));
-        while (list.size() > 35) {
+        while (list.size() > 24) {
             int lastIdx = list.size() - 1;
             if (!list.get(lastIdx).pinned) {
                 list.remove(lastIdx);
@@ -1667,6 +1734,7 @@ public class BanglaIME extends InputMethodService {
                 break;
             }
         }
+        clipCache = list;
         saveClipEntries(list);
     }
 
@@ -1714,6 +1782,7 @@ public class BanglaIME extends InputMethodService {
             list.add(pos, new ClipEntry(text, false));
             shortToast("Unpinned");
         }
+        clipCache = list;
         saveClipEntries(list);
         render();
     }
@@ -1726,6 +1795,7 @@ public class BanglaIME extends InputMethodService {
                 break;
             }
         }
+        clipCache = list;
         saveClipEntries(list);
         render();
     }
@@ -1776,7 +1846,8 @@ public class BanglaIME extends InputMethodService {
         });
 
         TextView body = new TextView(this);
-        body.setText(entry.text);
+        String preview = entry.text.length() > 140 ? entry.text.substring(0, 140) : entry.text;
+        body.setText(preview);
         body.setTextColor(cTxt);
         body.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         body.setMaxLines(3);
