@@ -400,12 +400,11 @@ public class BanglaIME extends InputMethodService {
         if (root == null) {
             return;
         }
+        root.removeAllViews();
         if (clipOpen) {
-            root.removeAllViews();
             root.addView(clipPanel());
             return;
         }
-        root.removeAllViews();
         root.addView(voiceBar ? voiceTop() : (trOn ? translitPanel() : topBar()));
         if (mode == EMO) {
             root.addView(emojiPanel());
@@ -1504,7 +1503,7 @@ public class BanglaIME extends InputMethodService {
     private View makeClipBtn() {
         FrameLayout btn = new FrameLayout(this);
         btn.setClickable(true);
-        btn.setBackgroundColor(Color.TRANSPARENT);
+        btn.setBackground(softBg(0, 12));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(38), dp(38));
         lp.setMargins(dp(3), dp(3), dp(3), dp(3));
         btn.setLayoutParams(lp);
@@ -1532,7 +1531,7 @@ public class BanglaIME extends InputMethodService {
     private void setClipboardEnabled(boolean enabled) {
         getSharedPreferences("deshclip", MODE_PRIVATE).edit().putBoolean("enabled", enabled).apply();
         if (enabled) {
-            captureClip();
+            captureClipFast();
             shortToast("Clipboard turned on");
         } else {
             shortToast("Clipboard turned off");
@@ -1544,7 +1543,7 @@ public class BanglaIME extends InputMethodService {
         clipOpen = true;
         addingClip = false;
         if (isClipboardEnabled()) {
-            captureClip();
+            captureClipFast();
         }
         render();
     }
@@ -1556,6 +1555,10 @@ public class BanglaIME extends InputMethodService {
     }
 
     private void captureClip() {
+        captureClipFast();
+    }
+
+    private void captureClipFast() {
         if (!isClipboardEnabled()) {
             return;
         }
@@ -1593,7 +1596,10 @@ public class BanglaIME extends InputMethodService {
             if (raw.length() > 0) {
                 JSONArray arr = new JSONArray(raw);
                 for (int i = 0; i < arr.length(); i++) {
-                    JSONObject obj = arr.getJSONObject(i);
+                    JSONObject obj = arr.optJSONObject(i);
+                    if (obj == null) {
+                        continue;
+                    }
                     String txt = obj.optString("text", "");
                     boolean pin = obj.optBoolean("pinned", false);
                     if (txt.trim().length() > 0) {
@@ -1605,8 +1611,8 @@ public class BanglaIME extends InputMethodService {
             String oldRaw = getSharedPreferences("deshclip", MODE_PRIVATE).getString("items", "[]");
             JSONArray oldArr = new JSONArray(oldRaw);
             for (int i = 0; i < oldArr.length(); i++) {
-                String txt = oldArr.getString(i);
-                if (txt != null && txt.trim().length() > 0) {
+                String txt = oldArr.optString(i, "");
+                if (txt.trim().length() > 0) {
                     out.add(new ClipEntry(txt, false));
                 }
             }
@@ -1639,6 +1645,9 @@ public class BanglaIME extends InputMethodService {
         boolean wasPinned = false;
         for (int i = list.size() - 1; i >= 0; i--) {
             if (list.get(i).text.equals(s)) {
+                if (i == 0 && list.get(i).pinned == wasPinned) {
+                    return;
+                }
                 wasPinned = wasPinned || list.get(i).pinned;
                 list.remove(i);
             }
@@ -1756,7 +1765,7 @@ public class BanglaIME extends InputMethodService {
         card.setOrientation(LinearLayout.VERTICAL);
         card.setBackground(clipCardBg(entry.pinned));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                0, dp(90), 1f);
+                0, dp(88), 1f);
         lp.setMargins(dp(3), dp(3), dp(3), dp(3));
         card.setLayoutParams(lp);
         card.setOnClickListener(new View.OnClickListener() {
@@ -1954,6 +1963,8 @@ public class BanglaIME extends InputMethodService {
         }
 
         ScrollView sv = new ScrollView(this);
+        sv.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        sv.setNestedScrollingEnabled(true);
         sv.setLayoutParams(new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(196)));
         LinearLayout col = new LinearLayout(this);
@@ -2068,7 +2079,7 @@ public class BanglaIME extends InputMethodService {
                 row.addView(clipGridCard(items.get(i + 1)));
             } else {
                 View spacerCard = new View(this);
-                LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(0, dp(90), 1f);
+                LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(0, dp(88), 1f);
                 slp.setMargins(dp(3), dp(3), dp(3), dp(3));
                 spacerCard.setLayoutParams(slp);
                 row.addView(spacerCard);
