@@ -461,10 +461,8 @@ public class BanglaIME extends InputMethodService {
         return mic;
     }
 
-    private void dismissQuickClipChip() {
-        if (quickClipText.length() == 0) {
-            return;
-        }
+    // পেস্ট করলে সামনের চিপ রিমুভ হয়; কিন্তু ক্লিপবোর্ড হিস্ট্রির ভেতরে লেখাটা জমা থাকে
+    private void hideFrontChipAfterPaste() {
         quickClipText = "";
         swapTopBar();
         refreshSuggestions();
@@ -522,7 +520,7 @@ public class BanglaIME extends InputMethodService {
                     ic.commitText(txt, 1);
                     shortToast("Pasted");
                 }
-                dismissQuickClipChip();
+                hideFrontChipAfterPaste();
             }
         });
         return chip;
@@ -1421,7 +1419,7 @@ public class BanglaIME extends InputMethodService {
                 if (!sendDefaultEditorAction(true)) {
                     ic.commitText("\n", 1);
                 }
-                dismissQuickClipChip();
+                hideFrontChipAfterPaste();
                 return;
             case "<SPACE>":
                 autoCorrectBeforeSep(ic);
