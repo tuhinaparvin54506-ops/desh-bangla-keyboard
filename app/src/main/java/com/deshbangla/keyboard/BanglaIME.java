@@ -466,15 +466,6 @@ public class BanglaIME extends InputMethodService {
         bar.addView(space);
         bar.addView(makeClipBtn());
         bar.addView(makeLogo());
-
-        ImageButton mic = makeMic();
-        mic.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                openVoice();
-            }
-        });
-        bar.addView(mic);
         return bar;
     }
 
@@ -2708,15 +2699,6 @@ public class BanglaIME extends InputMethodService {
         } else {
             addTray(bar, mode == EN || mode == BN);
         }
-
-        ImageButton mic = makeMic();
-        mic.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                openVoice();
-            }
-        });
-        bar.addView(mic);
 
         if (slots) {
             bar.post(new Runnable() {
