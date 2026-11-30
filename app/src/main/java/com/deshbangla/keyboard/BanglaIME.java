@@ -2708,13 +2708,11 @@ public class BanglaIME extends InputMethodService {
     }
 
     private void addTray(LinearLayout bar, boolean withClose) {
-        bar.addView(trayItem("Clipboard", 1f, new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                menuOpen = false;
-                openClip();
-            }
-        }));
+        View emptySlot = new View(this);
+        emptySlot.setLayoutParams(new LinearLayout.LayoutParams(
+                0, dp(36), 1f));
+        bar.addView(emptySlot);
+
         bar.addView(trayItem("A\u6587  Translate", 1f, new View.OnClickListener() {
             @Override
             public void onClick(View v) {
