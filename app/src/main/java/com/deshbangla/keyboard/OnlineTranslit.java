@@ -1,6 +1,7 @@
 package com.deshbangla.keyboard;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
@@ -11,17 +12,22 @@ import android.os.Looper;
 import android.view.View;
 
 import org.json.JSONArray;
+import org.json.JSONObject;
 
 import java.io.BufferedReader;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.text.Normalizer;
 import java.util.HashMap;
 
 public final class OnlineTranslit {
+
+    public static final String PREF_AI_KEY = "ai_api_key";
 
     private OnlineTranslit() {
     }
@@ -33,6 +39,22 @@ public final class OnlineTranslit {
     }
 
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
+
+    public static String getApiKey(Context c) {
+        if (c == null) {
+            return "";
+        }
+        SharedPreferences sp = c.getSharedPreferences("desh_settings", Context.MODE_PRIVATE);
+        return sp.getString(PREF_AI_KEY, "").trim();
+    }
+
+    public static void setApiKey(Context c, String key) {
+        if (c == null) {
+            return;
+        }
+        SharedPreferences sp = c.getSharedPreferences("desh_settings", Context.MODE_PRIVATE);
+        sp.edit().putString(PREF_AI_KEY, key == null ? "" : key.trim()).apply();
+    }
 
     public static boolean hasInternet(Context c) {
         try {
@@ -53,6 +75,102 @@ public final class OnlineTranslit {
         } catch (Throwable e) {
             return true;
         }
+    }
+
+    public static void romanizeSmart(final Context ctx, final String bangla, final Callback cb) {
+        String localSentence = BnDict.lookupSentence(bangla);
+        if (localSentence != null && !localSentence.isEmpty()) {
+            final String matched = localSentence;
+            MAIN.post(new Runnable() {
+                @Override
+                public void run() {
+                    cb.onResult(matched);
+                }
+            });
+            return;
+        }
+
+        final String apiKey = getApiKey(ctx);
+        if (apiKey.length() == 0) {
+            romanize(bangla, cb);
+            return;
+        }
+
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                String aiResult = callGeminiBanglish(apiKey, bangla);
+                if (aiResult != null && aiResult.trim().length() > 0) {
+                    final String cleanAi = clean(aiResult.trim());
+                    MAIN.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            cb.onResult(cleanAi);
+                        }
+                    });
+                    return;
+                }
+                romanize(bangla, cb);
+            }
+        }).start();
+    }
+
+    private static String callGeminiBanglish(String apiKey, String banglaText) {
+        HttpURLConnection con = null;
+        try {
+            String q = banglaText.length() > 1500 ? banglaText.substring(0, 1500) : banglaText;
+            String endpoint = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key="
+                    + URLEncoder.encode(apiKey, "UTF-8");
+            URL url = new URL(endpoint);
+            con = (HttpURLConnection) url.openConnection();
+            con.setRequestMethod("POST");
+            con.setConnectTimeout(6000);
+            con.setReadTimeout(10000);
+            con.setDoOutput(true);
+            con.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
+
+            String prompt = "Convert the following Bengali text into natural, accurate Banglish "
+                    + "(Bengali written in English/Latin letters as commonly used in everyday chat, e.g., 'ki korcho', "
+                    + "'ami bhalo achi'). Return ONLY the Banglish text with no quotes or explanation:\n"
+                    + q;
+
+            JSONObject part = new JSONObject().put("text", prompt);
+            JSONObject content = new JSONObject().put("parts", new JSONArray().put(part));
+            JSONObject body = new JSONObject().put("contents", new JSONArray().put(content));
+
+            byte[] outBytes = body.toString().getBytes(StandardCharsets.UTF_8);
+            OutputStream os = con.getOutputStream();
+            os.write(outBytes);
+            os.flush();
+            os.close();
+
+            if (con.getResponseCode() == 200) {
+                InputStream in = con.getInputStream();
+                BufferedReader br = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8));
+                StringBuilder sb = new StringBuilder();
+                String line;
+                while ((line = br.readLine()) != null) {
+                    sb.append(line);
+                }
+                br.close();
+                JSONObject resp = new JSONObject(sb.toString());
+                JSONArray candidates = resp.optJSONArray("candidates");
+                if (candidates != null && candidates.length() > 0) {
+                    JSONObject c0 = candidates.optJSONObject(0);
+                    JSONObject cnt = c0 != null ? c0.optJSONObject("content") : null;
+                    JSONArray parts = cnt != null ? cnt.optJSONArray("parts") : null;
+                    if (parts != null && parts.length() > 0) {
+                        return parts.optJSONObject(0).optString("text", "");
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        } finally {
+            if (con != null) {
+                con.disconnect();
+            }
+        }
+        return null;
     }
 
     public static void romanize(final String bangla, final Callback cb) {
