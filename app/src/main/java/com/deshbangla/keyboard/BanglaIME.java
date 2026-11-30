@@ -119,9 +119,10 @@ public class BanglaIME extends InputMethodService {
     private GradientDrawable pulseRing;
     private float pulseLevel = 0f;
 
-    // ক্লিপবোর্ড হিস্ট্রি ও পিন
+    // ক্লিপবোর্ড হিস্ট্রি, পিন ও কুইক-পেস্ট চিপ
     private boolean clipOpen = false;
     private boolean addingClip = false;
+    private String quickClipText = "";
     private ClipboardManager.OnPrimaryClipChangedListener clipListener;
 
     private static class ClipEntry {
@@ -326,6 +327,8 @@ public class BanglaIME extends InputMethodService {
                             captureClip();
                             if (clipOpen) {
                                 render();
+                            } else if (!voiceBar && !trOn) {
+                                swapTopBar();
                             }
                         }
                     }
@@ -458,6 +461,66 @@ public class BanglaIME extends InputMethodService {
         return mic;
     }
 
+    private View makeQuickClipChip() {
+        final String txt = quickClipText;
+        if (txt == null || txt.trim().length() == 0) {
+            return null;
+        }
+        String clean = txt.replace('\n', ' ').trim();
+        if (clean.length() > 24) {
+            clean = clean.substring(0, 24) + "...";
+        }
+
+        LinearLayout chip = new LinearLayout(this);
+        chip.setOrientation(LinearLayout.HORIZONTAL);
+        chip.setGravity(Gravity.CENTER_VERTICAL);
+        chip.setClickable(true);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(kc(C_SPECIAL));
+        bg.setCornerRadius(dp(16));
+        bg.setStroke(dp(1), Color.parseColor(C_ACCENT));
+        chip.setBackground(bg);
+        chip.setPadding(dp(10), 0, dp(10), 0);
+
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                0, dp(34), 1f);
+        lp.setMargins(dp(4), dp(4), dp(4), dp(4));
+        chip.setLayoutParams(lp);
+
+        ClipGlyph icon = new ClipGlyph(this, Color.parseColor(C_ACCENT));
+        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(18), dp(18));
+        ilp.setMargins(0, 0, dp(6), 0);
+        chip.addView(icon, ilp);
+
+        TextView tv = new TextView(this);
+        tv.setText(clean);
+        tv.setTextColor(cTxt);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        tv.setSingleLine(true);
+        tv.setEllipsize(TextUtils.TruncateAt.END);
+        if (imgOn) {
+            tv.setShadowLayer(4f, 0f, 1.5f, Color.argb(200, 0, 0, 0));
+        }
+        chip.addView(tv, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        chip.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                keyFeedback(v, "<TAP>");
+                InputConnection ic = getCurrentInputConnection();
+                if (ic != null) {
+                    ic.commitText(txt, 1);
+                    shortToast("Pasted");
+                }
+                quickClipText = "";
+                swapTopBar();
+                refreshSuggestions();
+            }
+        });
+        return chip;
+    }
+
     private View topBar() {
         if (smartBarOn()) {
             return smartBar();
@@ -468,11 +531,16 @@ public class BanglaIME extends InputMethodService {
         bar.setLayoutParams(new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(46)));
 
-        View space = new View(this);
-        space.setLayoutParams(new LinearLayout.LayoutParams(
-                0, LinearLayout.LayoutParams.MATCH_PARENT, 1f));
-        bar.addView(space);
-        bar.addView(makeClipBtn());
+        View chip = makeQuickClipChip();
+        if (chip != null) {
+            bar.addView(chip);
+        } else {
+            View space = new View(this);
+            space.setLayoutParams(new LinearLayout.LayoutParams(
+                    0, LinearLayout.LayoutParams.MATCH_PARENT, 1f));
+            bar.addView(space);
+            bar.addView(makeClipBtn());
+        }
         bar.addView(makeLogo());
 
         ImageButton mic = makeMic();
@@ -1326,6 +1394,10 @@ public class BanglaIME extends InputMethodService {
         if (ic == null) {
             return;
         }
+        if (quickClipText.length() > 0 && !key.startsWith("<")) {
+            quickClipText = "";
+            swapTopBar();
+        }
         if (trOn && mode == BN && handleTranslit(ic, key)) {
             return;
         }
@@ -1522,6 +1594,7 @@ public class BanglaIME extends InputMethodService {
             captureClip();
             shortToast("Clipboard turned on");
         } else {
+            quickClipText = "";
             shortToast("Clipboard turned off");
         }
         render();
@@ -1567,6 +1640,9 @@ public class BanglaIME extends InputMethodService {
             String s = t.toString();
             if (s.trim().length() == 0) {
                 return;
+            }
+            if (!s.equals(quickClipText)) {
+                quickClipText = s;
             }
             addClipHistory(s);
         } catch (Throwable e) {
@@ -1653,6 +1729,7 @@ public class BanglaIME extends InputMethodService {
             return;
         }
         String clean = text.trim();
+        quickClipText = clean;
         addClipHistory(clean);
         try {
             ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
@@ -1697,6 +1774,9 @@ public class BanglaIME extends InputMethodService {
     }
 
     private void deleteClipItem(String text) {
+        if (text.equals(quickClipText)) {
+            quickClipText = "";
+        }
         ArrayList<ClipEntry> list = loadClipEntries();
         for (int i = list.size() - 1; i >= 0; i--) {
             if (list.get(i).text.equals(text)) {
@@ -1713,6 +1793,9 @@ public class BanglaIME extends InputMethodService {
         if (ic != null) {
             ic.commitText(text, 1);
             shortToast("Pasted");
+        }
+        if (text.equals(quickClipText)) {
+            quickClipText = "";
         }
         closeClip();
     }
@@ -2652,11 +2735,16 @@ public class BanglaIME extends InputMethodService {
                 }
             }
             if (emptySugs) {
-                bar.addView(makeClipBtn());
-                View sp = new View(this);
-                sp.setLayoutParams(new LinearLayout.LayoutParams(
-                        0, LinearLayout.LayoutParams.MATCH_PARENT, 1f));
-                bar.addView(sp);
+                View chip = makeQuickClipChip();
+                if (chip != null) {
+                    bar.addView(chip);
+                } else {
+                    bar.addView(makeClipBtn());
+                    View sp = new View(this);
+                    sp.setLayoutParams(new LinearLayout.LayoutParams(
+                            0, LinearLayout.LayoutParams.MATCH_PARENT, 1f));
+                    bar.addView(sp);
+                }
                 bar.addView(makeLogo());
                 slotViews[0] = null;
                 slotViews[1] = null;
@@ -2852,6 +2940,10 @@ public class BanglaIME extends InputMethodService {
             CharSequence after = ic.getTextAfterCursor(1, 0);
             boolean mid = after != null && after.length() > 0 && Character.isLetter(after.charAt(0));
             String typed = mid ? "" : wordBeforeCursor(ic);
+            if (typed.length() > 0 && quickClipText.length() > 0) {
+                quickClipText = "";
+                swapTopBar();
+            }
             String[] ns = typed.length() > 0 ? buildTyped(typed) : buildNext(ic);
             boolean wasEmpty = sugs.length == 0 || (sugs[0].length() == 0 && sugs[1].length() == 0 && sugs[2].length() == 0);
             boolean nowEmpty = ns[0].length() == 0 && ns[1].length() == 0 && ns[2].length() == 0;
