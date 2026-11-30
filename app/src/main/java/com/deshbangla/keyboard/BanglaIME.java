@@ -79,6 +79,7 @@ public class BanglaIME extends InputMethodService {
     private StringBuilder bnBuf = new StringBuilder();
     private TextView trPreview;
     private String trVoiceText = "";
+    private long lastNetToast = 0;
     private int trPrevMode = EN;
 
     // অনলাইন Banglish অনুবাদ (ইন্টারনেট ছাড়া চলে না)
@@ -923,7 +924,13 @@ public class BanglaIME extends InputMethodService {
 
             @Override
             public void onError() {
-                toast("ইন্টারনেট সংযোগ নেই বা খুব ধীর। " + NET_MSG);
+                // অনলাইন উত্তর না এলে অফলাইন নিয়মে বদলে বসিয়ে দেয়, যাতে লেখা হারিয়ে না যায়
+                done.ok(toBanglish(bn));
+                long now = System.currentTimeMillis();
+                if (now - lastNetToast > 8000) {
+                    lastNetToast = now;
+                    toast("ইন্টারনেট ধীর বা নেই, তাই অফলাইন রূপান্তর বসানো হলো।");
+                }
             }
         });
     }
