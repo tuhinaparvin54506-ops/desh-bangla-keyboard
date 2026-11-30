@@ -917,7 +917,7 @@ public class BanglaIME extends InputMethodService {
                 if (online == null || online.trim().length() == 0) {
                     done.ok(toBanglish(bn));
                 } else {
-                    done.ok(mergeBanglish(bn, online));
+                    done.ok(OnlineTranslit.merge(bn, online));
                 }
             }
 
@@ -926,24 +926,6 @@ public class BanglaIME extends InputMethodService {
                 toast("ইন্টারনেট সংযোগ নেই বা খুব ধীর। " + NET_MSG);
             }
         });
-    }
-
-    // পরিচিত শব্দের বানান নিজস্ব তালিকা থেকে নেয়, বাকিটা ইন্টারনেটের উত্তর থেকে
-    private String mergeBanglish(String bn, String online) {
-        String[] bw = bn.trim().split("\\s+");
-        String[] ow = online.trim().split("\\s+");
-        if (bw.length != ow.length) {
-            return online;
-        }
-        StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < bw.length; i++) {
-            String c = COMMON.get(bw[i]);
-            if (sb.length() > 0) {
-                sb.append(' ');
-            }
-            sb.append(c != null ? c : ow[i]);
-        }
-        return sb.toString();
     }
 
     // টাইপ করা বাংলা অক্ষর কম্পোজ করে দেখায়, তারপর ইন্টারনেটের উত্তর এলে Banglish বসায়
@@ -1979,52 +1961,8 @@ public class BanglaIME extends InputMethodService {
     // ---------- Banglish converter (approximate) ----------
 
     // Banglish: common words with correct spelling (looked up before the rules)
-    private static final HashMap<String, String> COMMON = new HashMap<String, String>();
+    private static final HashMap<String, String> COMMON = OnlineTranslit.COMMON;
 
-    static {
-        String[] p = {
-        "আমি", "ami", "তুমি", "tumi", "আপনি", "apni", "সে", "se",
-        "আমরা", "amra", "তোমরা", "tomra", "তারা", "tara", "আমার", "amar",
-        "তোমার", "tomar", "আপনার", "apnar", "তার", "tar", "আমাকে", "amake",
-        "তোমাকে", "tomake", "আপনাকে", "apnake", "কি", "ki", "কী", "ki",
-        "কেমন", "kemon", "কেন", "keno", "কোথায়", "kothay", "কখন", "kokhon",
-        "কবে", "kobe", "কে", "ke", "কাকে", "kake", "এখন", "ekhon",
-        "তখন", "tokhon", "আজ", "aj", "কাল", "kal", "আছি", "achi",
-        "আছো", "acho", "আছেন", "achen", "আছে", "ache", "নেই", "nei",
-        "না", "na", "হ্যাঁ", "hyan", "ঠিক", "thik", "ভালো", "bhalo",
-        "ভাল", "bhalo", "খারাপ", "kharap", "খুব", "khub", "একটু", "ektu",
-        "একটা", "ekta", "দুটো", "duto", "ধন্যবাদ", "dhonnobad", "বাংলা", "bangla",
-        "ইংরেজি", "ingreji", "ভাই", "bhai", "বোন", "bon", "মা", "ma",
-        "বাবা", "baba", "দাদা", "dada", "দিদি", "didi", "বন্ধু", "bondhu",
-        "টাকা", "taka", "ফোন", "phone", "করছি", "korchi", "করছো", "korcho",
-        "করছেন", "korchen", "করি", "kori", "করো", "koro", "করব", "korbo",
-        "করবো", "korbo", "করেছি", "korechi", "যাচ্ছি", "jachchi", "যাবো", "jabo",
-        "যাব", "jabo", "যাই", "jai", "আসছি", "aschi", "আসবো", "asbo",
-        "আসো", "asho", "এসো", "esho", "বলো", "bolo", "বলছি", "bolchi",
-        "বলব", "bolbo", "শোনো", "shono", "দেখো", "dekho", "দেখি", "dekhi",
-        "খাবো", "khabo", "খেয়েছি", "kheyechi", "পারি", "pari", "পারো", "paro",
-        "পারব", "parbo", "পারবো", "parbo", "পারছি", "parchi", "জানি", "jani",
-        "জানো", "jano", "চাই", "chai", "চাও", "chao", "দাও", "dao",
-        "নাও", "nao", "হবে", "hobe", "হয়", "hoy", "হয়েছে", "hoyeche",
-        "হচ্ছে", "hochche", "থাকি", "thaki", "থাকো", "thako", "থাকবো", "thakbo",
-        "আর", "ar", "আবার", "abar", "কিন্তু", "kintu", "তাই", "tai",
-        "যদি", "jodi", "তাহলে", "tahole", "এবং", "ebong", "অথবা", "athoba",
-        "এই", "ei", "ওই", "oi", "সেই", "sei", "এটা", "eta",
-        "ওটা", "ota", "সেটা", "seta", "এখানে", "ekhane", "ওখানে", "okhane",
-        "সেখানে", "sekhane", "সাথে", "sathe", "জন্য", "jonno", "থেকে", "theke",
-        "পর", "por", "আগে", "age", "পরে", "pore", "সব", "sob",
-        "সবাই", "sobai", "কিছু", "kichhu", "কিছুই", "kichhui", "অনেক", "onek",
-        "নতুন", "notun", "পুরনো", "purono", "রাত", "rat", "দিন", "din",
-        "সকাল", "sokal", "বিকাল", "bikal", "সন্ধ্যা", "sondhya", "নাম", "nam",
-        "মানুষ", "manush", "ভালোবাসি", "bhalobashi", "ভালোবাসা", "bhalobasha", "সুন্দর", "sundor",
-        "বাড়ি", "bari", "কাজ", "kaj", "পড়ি", "pori", "পড়ছি", "porchi",
-        "লিখি", "likhi", "লিখছি", "likhchi", "ঘুম", "ghum", "অফিস", "office",
-        "স্কুল", "school", "মোবাইল", "mobile"
-        };
-        for (int i = 0; i + 1 < p.length; i += 2) {
-            COMMON.put(p[i], p[i + 1]);
-        }
-    }
 
     private String bnWordFixed(String w) {
         String r = COMMON.get(w);
@@ -2737,12 +2675,45 @@ public class BanglaIME extends InputMethodService {
         }
     }
 
-    /** মেনু আইকন: ২×২ গোল-কোণা বর্গ */
-    private static class GridGlyph extends View {
-        private final android.graphics.Paint p =
-                new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-        private final android.graphics.RectF r = new android.graphics.RectF();
-        private final int color;
+    // ---------- সেটিংস: কিবোর্ডের উচ্চতা, শব্দ ও ভাইব্রেশন (SetupActivity থেকে সেভ হয়) ----------
 
-        GridGlyph(Context c, int color) {
+    // 0 = ছোট, 1 = মাঝারি (আগের মতো), 2 = বড়
+    private float heightScale() {
+        int h = getSharedPreferences("desh_settings", MODE_PRIVATE).getInt("height", 1);
+        if (h == 0) {
+            return 0.85f;
+        }
+        if (h == 2) {
+            return 1.15f;
+        }
+        return 1f;
+    }
+
+    private void keyFeedback(View v, String key) {
+        android.content.SharedPreferences sp = getSharedPreferences("desh_settings", MODE_PRIVATE);
+        if (sp.getBoolean("vibrate", true)) {
+            v.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP,
+                    android.view.HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+        }
+        if (sp.getBoolean("sound", false)) {
+            AudioManager am = (AudioManager) getSystemService(AUDIO_SERVICE);
+            if (am != null) {
+                int fx = AudioManager.FX_KEYPRESS_STANDARD;
+                if (key.equals("<SPACE>")) {
+                    fx = AudioManager.FX_KEYPRESS_SPACEBAR;
+                } else if (key.equals("<DEL>")) {
+                    fx = AudioManager.FX_KEYPRESS_DELETE;
+                } else if (key.equals("<ENTER>")) {
+                    fx = AudioManager.FX_KEYPRESS_RETURN;
+                }
+                am.playSoundEffect(fx);
+            }
+        }
+    }
+
+    private int dp(int v) {
+        return (int) TypedValue.applyDimension(
+                TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics());
+    }
+            }
      
