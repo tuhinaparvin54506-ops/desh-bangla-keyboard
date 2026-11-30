@@ -43,6 +43,7 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.PopupMenu;
 import android.widget.ScrollView;
+import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -94,7 +95,7 @@ public class SetupActivity extends Activity {
     private final View[] dots = new View[3];
     private final TextView[] navLabel = new TextView[3];
     private final LinearLayout[] navItem = new LinearLayout[3];
-    private GlowingNavContainer glowNavBar;
+    private NavLightOverlay navOverlay;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -196,7 +197,7 @@ public class SetupActivity extends Activity {
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         if (Build.VERSION.SDK_INT >= 21) {
             getWindow().setStatusBarColor(bg);
-            getWindow().setNavigationBarColor(id == S_MAIN ? C_PAGE : bg);
+            getWindow().setNavigationBarColor(id == S_MAIN ? Color.WHITE : bg);
         }
     }
 
@@ -425,18 +426,21 @@ public class SetupActivity extends Activity {
     }
 
     private View buildNav() {
-        FrameLayout outer = new FrameLayout(this);
-        outer.setPadding(dp(14), dp(4), dp(14), dp(10));
+        FrameLayout container = new FrameLayout(this);
+        container.setBackgroundColor(Color.WHITE);
+        container.setPadding(dp(8), dp(6), dp(8), dp(8));
+        elevate(container, 8);
 
-        glowNavBar = new GlowingNavContainer(this);
-        glowNavBar.setLayoutParams(new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, dp(68)));
-
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setLayoutParams(new FrameLayout.LayoutParams(
+        navOverlay = new NavLightOverlay(this);
+        navOverlay.setLayoutParams(new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        container.addView(navOverlay);
+
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setLayoutParams(new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT));
 
         String[] names = {"হোম", "থিম", "সেটিংস"};
         for (int i = 0; i < 3; i++) {
@@ -444,17 +448,18 @@ public class SetupActivity extends Activity {
             LinearLayout item = new LinearLayout(this);
             item.setOrientation(LinearLayout.VERTICAL);
             item.setGravity(Gravity.CENTER);
-            item.setPadding(dp(4), dp(6), dp(4), dp(8));
+            item.setPadding(dp(6), dp(8), dp(6), dp(12));
             LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(
-                    0, LinearLayout.LayoutParams.MATCH_PARENT, 1f);
+                    0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+            ip.setMargins(dp(4), 0, dp(4), 0);
             item.setLayoutParams(ip);
 
             IconView ic = new IconView(this, i);
-            ic.setColor(Color.parseColor("#B8C4C0"));
-            TextView lb = tv(names[i], 12, Color.parseColor("#B8C4C0"), false);
+            ic.setColor(C_TEXT);
+            TextView lb = tv(names[i], 13, C_TEXT, false);
             lb.setGravity(Gravity.CENTER);
 
-            LinearLayout.LayoutParams icp = new LinearLayout.LayoutParams(dp(22), dp(22));
+            LinearLayout.LayoutParams icp = new LinearLayout.LayoutParams(dp(24), dp(24));
             icp.gravity = Gravity.CENTER_HORIZONTAL;
             item.addView(ic, icp);
 
@@ -473,58 +478,49 @@ public class SetupActivity extends Activity {
             navItem[i] = item;
             navIcon[i] = ic;
             navLabel[i] = lb;
-            row.addView(item);
+            bar.addView(item);
         }
 
-        glowNavBar.addView(row);
-        outer.addView(glowNavBar);
-        return outer;
+        container.addView(bar);
+        return container;
     }
 
     private void selectTab(int index, boolean animate) {
         for (int i = 0; i < 3; i++) {
             pages[i].setVisibility(i == index ? View.VISIBLE : View.GONE);
             if (i == index) {
-                navIcon[i].setColor(Color.parseColor("#8FF7DC"));
-                navLabel[i].setTextColor(Color.WHITE);
+                navItem[i].setBackground(rounded(C_GREEN_LIGHT, 22));
+                navIcon[i].setColor(C_GREEN);
+                navLabel[i].setTextColor(C_GREEN);
                 navLabel[i].setTypeface(null, Typeface.BOLD);
             } else {
-                navIcon[i].setColor(Color.parseColor("#A5B3AE"));
-                navLabel[i].setTextColor(Color.parseColor("#A5B3AE"));
+                navItem[i].setBackground(null);
+                navIcon[i].setColor(C_TEXT);
+                navLabel[i].setTextColor(C_TEXT);
                 navLabel[i].setTypeface(null, Typeface.NORMAL);
             }
         }
-        if (glowNavBar != null) {
-            glowNavBar.setActiveIndex(index, animate);
+        if (navOverlay != null) {
+            navOverlay.setActiveIndex(index, animate);
         }
     }
 
-    private static class GlowingNavContainer extends FrameLayout {
-        private final Paint pillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint borderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private static class NavLightOverlay extends View {
         private final Paint glowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint bottomLightPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint linePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint dotPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final RectF containerRect = new RectF();
-        private final RectF activeRect = new RectF();
-
-        private int activeIndex = 0;
         private float animatedIndex = 0f;
         private ValueAnimator animator;
 
-        GlowingNavContainer(Context context) {
+        NavLightOverlay(Context context) {
             super(context);
-            setWillNotDraw(false);
-            pillPaint.setStyle(Paint.Style.FILL);
-            borderPaint.setStyle(Paint.Style.STROKE);
             glowPaint.setStyle(Paint.Style.FILL);
-            bottomLightPaint.setStyle(Paint.Style.FILL);
+            linePaint.setStyle(Paint.Style.FILL);
             dotPaint.setStyle(Paint.Style.FILL);
-            dotPaint.setColor(Color.parseColor("#7FFFD4"));
+            dotPaint.setColor(Color.parseColor("#0B7A55"));
         }
 
         void setActiveIndex(int index, boolean animate) {
-            activeIndex = index;
             if (animator != null) {
                 animator.cancel();
             }
@@ -534,8 +530,8 @@ public class SetupActivity extends Activity {
                 return;
             }
             animator = ValueAnimator.ofFloat(animatedIndex, index);
-            animator.setDuration(280);
-            animator.setInterpolator(new DecelerateInterpolator(1.6f));
+            animator.setDuration(260);
+            animator.setInterpolator(new DecelerateInterpolator(1.5f));
             animator.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
                 @Override
                 public void onAnimationUpdate(ValueAnimator va) {
@@ -547,81 +543,47 @@ public class SetupActivity extends Activity {
         }
 
         @Override
-        protected void onSizeChanged(int w, int h, int oldw, int oldh) {
-            super.onSizeChanged(w, h, oldw, oldh);
-            containerRect.set(0, 0, w, h);
-        }
-
-        @Override
         protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
             float w = getWidth();
             float h = getHeight();
             if (w <= 0 || h <= 0) {
                 return;
             }
             float d = getResources().getDisplayMetrics().density;
-            float radius = h * 0.5f;
-            containerRect.set(d, d, w - d, h - d);
+            float tabW = w / 3f;
+            float cx = (animatedIndex + 0.5f) * tabW;
 
-            // ডার্ক গ্লাস নেভিগেশন পিল ব্যাকগ্রাউন্ড
-            pillPaint.setShader(new LinearGradient(
-                    0, 0, 0, h,
-                    new int[]{Color.parseColor("#2A3533"), Color.parseColor("#141C1B")},
-                    null, Shader.TileMode.CLAMP));
-            canvas.drawRoundRect(containerRect, radius, radius, pillPaint);
-
-            // পুরো পিলের বর্ডার এবং নিচের দিকে উজ্জ্বল লাইট স্ট্রিপ
-            borderPaint.setStrokeWidth(1.2f * d);
-            borderPaint.setShader(new LinearGradient(
-                    0, 0, 0, h,
-                    new int[]{
-                            Color.argb(95, 220, 255, 245),
-                            Color.argb(35, 140, 220, 200),
-                            Color.argb(170, 110, 255, 215)
-                    },
-                    new float[]{0f, 0.55f, 1f},
-                    Shader.TileMode.CLAMP));
-            canvas.drawRoundRect(containerRect, radius, radius, borderPaint);
-
-            float tabW = (w - 12f * d) / 3f;
-            float cx = 6f * d + (animatedIndex + 0.5f) * tabW;
-            float pillW = tabW * 0.86f;
-            float pillH = h - 12f * d;
-            float left = cx - pillW * 0.5f;
-            float top = 6f * d;
-            activeRect.set(left, top, left + pillW, top + pillH);
-
-            // অ্যাক্টিভ ট্যাবের চারপাশে সফট গ্লো
-            float glowRadius = Math.max(pillW, pillH) * 0.78f;
+            // নিচের বর্ডার বরাবর নরম সবুজ আলো
+            float glowR = tabW * 0.52f;
             glowPaint.setShader(new RadialGradient(
-                    cx, h * 0.56f, glowRadius,
+                    cx, h - 2f * d, glowR,
                     new int[]{
-                            Color.argb(115, 95, 255, 210),
-                            Color.argb(42, 65, 210, 175),
-                            Color.argb(0, 65, 210, 175)
+                            Color.argb(95, 11, 122, 85),
+                            Color.argb(30, 20, 175, 120),
+                            Color.argb(0, 20, 175, 120)
                     },
                     new float[]{0f, 0.55f, 1f},
                     Shader.TileMode.CLAMP));
-            canvas.drawRoundRect(activeRect, pillH * 0.45f, pillH * 0.45f, glowPaint);
+            canvas.drawCircle(cx, h - 2f * d, glowR, glowPaint);
 
-            // নিচের লাইট হাইলাইট (অ্যাক্টিভ ট্যাবের ঠিক নিচে বটম এজে)
-            float lineW = tabW * 0.68f;
-            RectF bottomLight = new RectF(cx - lineW * 0.5f, h - 3.2f * d, cx + lineW * 0.5f, h - 0.8f * d);
-            bottomLightPaint.setShader(new LinearGradient(
-                    bottomLight.left, 0, bottomLight.right, 0,
+            // নিচের লাইট বার
+            float lineW = tabW * 0.44f;
+            float lineH = 3f * d;
+            RectF lineRect = new RectF(cx - lineW * 0.5f, h - lineH, cx + lineW * 0.5f, h);
+            linePaint.setShader(new LinearGradient(
+                    lineRect.left, 0, lineRect.right, 0,
                     new int[]{
-                            Color.argb(0, 127, 255, 212),
-                            Color.argb(235, 140, 255, 220),
-                            Color.argb(0, 127, 255, 212)
+                            Color.argb(0, 11, 122, 85),
+                            Color.argb(230, 11, 122, 85),
+                            Color.argb(0, 11, 122, 85)
                     },
                     new float[]{0f, 0.5f, 1f},
                     Shader.TileMode.CLAMP));
-            canvas.drawRect(bottomLight, bottomLightPaint);
+            canvas.drawRoundRect(lineRect, lineH * 0.5f, lineH * 0.5f, linePaint);
 
-            // নিচের ছোট ইন্ডিকেটর ডট
-            canvas.drawCircle(cx, h - 8.5f * d, 2.2f * d, dotPaint);
-
-            super.onDraw(canvas);
+            // নিচের ছোট ডট
+            canvas.drawCircle(cx, h - 6.5f * d, 2.2f * d, dotPaint);
         }
     }
 
@@ -960,8 +922,7 @@ public class SetupActivity extends Activity {
         tx.addView(tv("অন করলে প্রতিটি কী-তে সরু রেখা দেখা যাবে", 12, C_SUB, false));
         row.addView(tx, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
-        CompoundButton sw = new CompoundButton(this) {
-        };
+        Switch sw = new Switch(this);
         sw.setChecked(sp.getBoolean("key_border", false));
         sw.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
             @Override
