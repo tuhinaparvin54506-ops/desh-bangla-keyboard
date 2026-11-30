@@ -1,6 +1,7 @@
 package com.deshbangla.keyboard;
 
 import android.Manifest;
+import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
@@ -11,10 +12,13 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.LinearGradient;
 import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.RadialGradient;
 import android.graphics.RectF;
+import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.media.ExifInterface;
@@ -30,15 +34,15 @@ import android.view.MenuItem;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowManager;
+import android.view.animation.DecelerateInterpolator;
 import android.view.inputmethod.InputMethodInfo;
 import android.view.inputmethod.InputMethodManager;
+import android.widget.CompoundButton;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
-import android.widget.CompoundButton;
 import android.widget.PopupMenu;
 import android.widget.ScrollView;
-import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -69,7 +73,6 @@ public class SetupActivity extends Activity {
     private int screen = S_SPLASH;
     private int currentStep = 1;
 
-    // সেটআপ স্ক্রিনে নিজে নিজে অবস্থা যাচাই করে (পিকার বক্স বন্ধ হলেও এগিয়ে যাবে)
     private final Runnable poller = new Runnable() {
         @Override
         public void run() {
@@ -91,8 +94,7 @@ public class SetupActivity extends Activity {
     private final View[] dots = new View[3];
     private final TextView[] navLabel = new TextView[3];
     private final LinearLayout[] navItem = new LinearLayout[3];
-
-    // ================= Lifecycle =================
+    private GlowingNavContainer glowNavBar;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -186,8 +188,6 @@ public class SetupActivity extends Activity {
         }
     }
 
-    // ================= Screen switching =================
-
     private void setScreen(View v, int bg, int id) {
         screen = id;
         root.removeAllViews();
@@ -196,7 +196,7 @@ public class SetupActivity extends Activity {
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         if (Build.VERSION.SDK_INT >= 21) {
             getWindow().setStatusBarColor(bg);
-            getWindow().setNavigationBarColor(id == S_MAIN ? Color.WHITE : bg);
+            getWindow().setNavigationBarColor(id == S_MAIN ? C_PAGE : bg);
         }
     }
 
@@ -208,8 +208,6 @@ public class SetupActivity extends Activity {
         f.addView(logo, lp);
         setScreen(f, Color.WHITE, S_SPLASH);
     }
-
-    // ================= Setup (steps) =================
 
     private void showSetup() {
         FrameLayout f = new FrameLayout(this);
@@ -370,13 +368,10 @@ public class SetupActivity extends Activity {
         }, 1500);
     }
 
-    // ================= Main screen =================
-
     private void showMain() {
         LinearLayout main = new LinearLayout(this);
         main.setOrientation(LinearLayout.VERTICAL);
 
-        // header
         LinearLayout head = new LinearLayout(this);
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
@@ -412,7 +407,6 @@ public class SetupActivity extends Activity {
         head.addView(more, mp);
         main.addView(head, matchWrap());
 
-        // content
         FrameLayout content = new FrameLayout(this);
         contentHolder = content;
         content.setLayoutParams(new LinearLayout.LayoutParams(
@@ -427,69 +421,209 @@ public class SetupActivity extends Activity {
 
         main.addView(buildNav());
         setScreen(main, C_PAGE, S_MAIN);
-        selectTab(0);
+        selectTab(0, false);
     }
 
     private View buildNav() {
-        LinearLayout bar = new LinearLayout(this);
-        bar.setOrientation(LinearLayout.HORIZONTAL);
-        bar.setBackgroundColor(Color.WHITE);
-        bar.setPadding(dp(8), dp(8), dp(8), dp(8));
-        elevate(bar, 8);
+        FrameLayout outer = new FrameLayout(this);
+        outer.setPadding(dp(14), dp(4), dp(14), dp(10));
+
+        glowNavBar = new GlowingNavContainer(this);
+        glowNavBar.setLayoutParams(new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, dp(68)));
+
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setLayoutParams(new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+
         String[] names = {"হোম", "থিম", "সেটিংস"};
         for (int i = 0; i < 3; i++) {
             final int k = i;
             LinearLayout item = new LinearLayout(this);
             item.setOrientation(LinearLayout.VERTICAL);
             item.setGravity(Gravity.CENTER);
-            item.setPadding(dp(6), dp(8), dp(6), dp(8));
+            item.setPadding(dp(4), dp(6), dp(4), dp(8));
             LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(
-                    0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-            ip.setMargins(dp(4), 0, dp(4), 0);
+                    0, LinearLayout.LayoutParams.MATCH_PARENT, 1f);
             item.setLayoutParams(ip);
+
             IconView ic = new IconView(this, i);
-            ic.setColor(C_TEXT);
-            TextView lb = tv(names[i], 13, C_TEXT, false);
+            ic.setColor(Color.parseColor("#B8C4C0"));
+            TextView lb = tv(names[i], 12, Color.parseColor("#B8C4C0"), false);
             lb.setGravity(Gravity.CENTER);
-            LinearLayout.LayoutParams icp = new LinearLayout.LayoutParams(dp(24), dp(24));
+
+            LinearLayout.LayoutParams icp = new LinearLayout.LayoutParams(dp(22), dp(22));
             icp.gravity = Gravity.CENTER_HORIZONTAL;
             item.addView(ic, icp);
+
             LinearLayout.LayoutParams lbp = wrapWrap();
             lbp.gravity = Gravity.CENTER_HORIZONTAL;
             lbp.setMargins(0, dp(3), 0, 0);
             item.addView(lb, lbp);
+
             item.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
-                    selectTab(k);
+                    selectTab(k, true);
                 }
             });
+
             navItem[i] = item;
             navIcon[i] = ic;
             navLabel[i] = lb;
-            bar.addView(item);
+            row.addView(item);
         }
-        return bar;
+
+        glowNavBar.addView(row);
+        outer.addView(glowNavBar);
+        return outer;
     }
 
-    private void selectTab(int index) {
+    private void selectTab(int index, boolean animate) {
         for (int i = 0; i < 3; i++) {
             pages[i].setVisibility(i == index ? View.VISIBLE : View.GONE);
             if (i == index) {
-                navItem[i].setBackground(rounded(C_GREEN_LIGHT, 22));
-                navIcon[i].setColor(C_GREEN);
-                navLabel[i].setTextColor(C_GREEN);
+                navIcon[i].setColor(Color.parseColor("#8FF7DC"));
+                navLabel[i].setTextColor(Color.WHITE);
                 navLabel[i].setTypeface(null, Typeface.BOLD);
             } else {
-                navItem[i].setBackground(null);
-                navIcon[i].setColor(C_TEXT);
-                navLabel[i].setTextColor(C_TEXT);
+                navIcon[i].setColor(Color.parseColor("#A5B3AE"));
+                navLabel[i].setTextColor(Color.parseColor("#A5B3AE"));
                 navLabel[i].setTypeface(null, Typeface.NORMAL);
             }
         }
+        if (glowNavBar != null) {
+            glowNavBar.setActiveIndex(index, animate);
+        }
     }
 
-    // ---------- Tab 1: Home ----------
+    private static class GlowingNavContainer extends FrameLayout {
+        private final Paint pillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint borderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint glowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint bottomLightPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint dotPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF containerRect = new RectF();
+        private final RectF activeRect = new RectF();
+
+        private int activeIndex = 0;
+        private float animatedIndex = 0f;
+        private ValueAnimator animator;
+
+        GlowingNavContainer(Context context) {
+            super(context);
+            setWillNotDraw(false);
+            pillPaint.setStyle(Paint.Style.FILL);
+            borderPaint.setStyle(Paint.Style.STROKE);
+            glowPaint.setStyle(Paint.Style.FILL);
+            bottomLightPaint.setStyle(Paint.Style.FILL);
+            dotPaint.setStyle(Paint.Style.FILL);
+            dotPaint.setColor(Color.parseColor("#7FFFD4"));
+        }
+
+        void setActiveIndex(int index, boolean animate) {
+            activeIndex = index;
+            if (animator != null) {
+                animator.cancel();
+            }
+            if (!animate || getWidth() == 0) {
+                animatedIndex = index;
+                invalidate();
+                return;
+            }
+            animator = ValueAnimator.ofFloat(animatedIndex, index);
+            animator.setDuration(280);
+            animator.setInterpolator(new DecelerateInterpolator(1.6f));
+            animator.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+                @Override
+                public void onAnimationUpdate(ValueAnimator va) {
+                    animatedIndex = (Float) va.getAnimatedValue();
+                    invalidate();
+                }
+            });
+            animator.start();
+        }
+
+        @Override
+        protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+            super.onSizeChanged(w, h, oldw, oldh);
+            containerRect.set(0, 0, w, h);
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            float w = getWidth();
+            float h = getHeight();
+            if (w <= 0 || h <= 0) {
+                return;
+            }
+            float d = getResources().getDisplayMetrics().density;
+            float radius = h * 0.5f;
+            containerRect.set(d, d, w - d, h - d);
+
+            // ডার্ক গ্লাস নেভিগেশন পিল ব্যাকগ্রাউন্ড
+            pillPaint.setShader(new LinearGradient(
+                    0, 0, 0, h,
+                    new int[]{Color.parseColor("#2A3533"), Color.parseColor("#141C1B")},
+                    null, Shader.TileMode.CLAMP));
+            canvas.drawRoundRect(containerRect, radius, radius, pillPaint);
+
+            // পুরো পিলের বর্ডার এবং নিচের দিকে উজ্জ্বল লাইট স্ট্রিপ
+            borderPaint.setStrokeWidth(1.2f * d);
+            borderPaint.setShader(new LinearGradient(
+                    0, 0, 0, h,
+                    new int[]{
+                            Color.argb(95, 220, 255, 245),
+                            Color.argb(35, 140, 220, 200),
+                            Color.argb(170, 110, 255, 215)
+                    },
+                    new float[]{0f, 0.55f, 1f},
+                    Shader.TileMode.CLAMP));
+            canvas.drawRoundRect(containerRect, radius, radius, borderPaint);
+
+            float tabW = (w - 12f * d) / 3f;
+            float cx = 6f * d + (animatedIndex + 0.5f) * tabW;
+            float pillW = tabW * 0.86f;
+            float pillH = h - 12f * d;
+            float left = cx - pillW * 0.5f;
+            float top = 6f * d;
+            activeRect.set(left, top, left + pillW, top + pillH);
+
+            // অ্যাক্টিভ ট্যাবের চারপাশে সফট গ্লো
+            float glowRadius = Math.max(pillW, pillH) * 0.78f;
+            glowPaint.setShader(new RadialGradient(
+                    cx, h * 0.56f, glowRadius,
+                    new int[]{
+                            Color.argb(115, 95, 255, 210),
+                            Color.argb(42, 65, 210, 175),
+                            Color.argb(0, 65, 210, 175)
+                    },
+                    new float[]{0f, 0.55f, 1f},
+                    Shader.TileMode.CLAMP));
+            canvas.drawRoundRect(activeRect, pillH * 0.45f, pillH * 0.45f, glowPaint);
+
+            // নিচের লাইট হাইলাইট (অ্যাক্টিভ ট্যাবের ঠিক নিচে বটম এজে)
+            float lineW = tabW * 0.68f;
+            RectF bottomLight = new RectF(cx - lineW * 0.5f, h - 3.2f * d, cx + lineW * 0.5f, h - 0.8f * d);
+            bottomLightPaint.setShader(new LinearGradient(
+                    bottomLight.left, 0, bottomLight.right, 0,
+                    new int[]{
+                            Color.argb(0, 127, 255, 212),
+                            Color.argb(235, 140, 255, 220),
+                            Color.argb(0, 127, 255, 212)
+                    },
+                    new float[]{0f, 0.5f, 1f},
+                    Shader.TileMode.CLAMP));
+            canvas.drawRect(bottomLight, bottomLightPaint);
+
+            // নিচের ছোট ইন্ডিকেটর ডট
+            canvas.drawCircle(cx, h - 8.5f * d, 2.2f * d, dotPaint);
+
+            super.onDraw(canvas);
+        }
+    }
 
     private View buildLayoutsPage() {
         ScrollView sv = new ScrollView(this);
@@ -685,13 +819,10 @@ public class SetupActivity extends Activity {
         return k;
     }
 
-    // ---------- Tab 2: Themes ----------
-
     private android.content.SharedPreferences prefs() {
         return getSharedPreferences("desh_settings", MODE_PRIVATE);
     }
 
-    // থিম পেজ নতুন করে আঁকে (স্ক্রল যেখানে ছিল সেখানেই থাকে)
     private void refreshThemesPage() {
         if (contentHolder == null || pages[1] == null) {
             return;
@@ -727,7 +858,6 @@ public class SetupActivity extends Activity {
         hp.setMargins(dp(4), dp(4), 0, dp(10));
         col.addView(h, hp);
 
-        // নমুনা (এখানেই দেখা যাবে কিবোর্ড কেমন হবে)
         LinearLayout.LayoutParams pvp = matchWrap();
         pvp.setMargins(dp(4), 0, dp(4), dp(8));
         col.addView(buildThemePreview(), pvp);
@@ -751,7 +881,6 @@ public class SetupActivity extends Activity {
             col.addView(r, matchWrap());
         }
 
-        // ---- নিজের ছবি ----
         col.addView(sectionTitle("নিজের ছবি"));
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
@@ -804,7 +933,6 @@ public class SetupActivity extends Activity {
         }
         col.addView(card, matchWrap());
 
-        // ---- কি-বর্ডার ----
         col.addView(sectionTitle("কী-এর বর্ডার"));
         LinearLayout bcard = new LinearLayout(this);
         bcard.setOrientation(LinearLayout.VERTICAL);
@@ -832,7 +960,8 @@ public class SetupActivity extends Activity {
         tx.addView(tv("অন করলে প্রতিটি কী-তে সরু রেখা দেখা যাবে", 12, C_SUB, false));
         row.addView(tx, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
-        Switch sw = new Switch(this);
+        CompoundButton sw = new CompoundButton(this) {
+        };
         sw.setChecked(sp.getBoolean("key_border", false));
         sw.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
             @Override
@@ -873,7 +1002,6 @@ public class SetupActivity extends Activity {
         aa.setGravity(Gravity.CENTER);
         TextView nm = tv(selected ? "✓ " + KbTheme.NAMES[id] : KbTheme.NAMES[id], 12, fg, false);
         nm.setGravity(Gravity.CENTER);
-        // রঙের ছোট দাগ
         View bar = new View(this);
         bar.setBackground(rounded(Color.parseColor(c[7]), 3));
         LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(dp(26), dp(5));
@@ -891,7 +1019,6 @@ public class SetupActivity extends Activity {
         return t;
     }
 
-    // থিমের নমুনা: নির্বাচিত রঙ + ছবি + বর্ডার সহ ছোট কিবোর্ড
     private View buildThemePreview() {
         android.content.SharedPreferences sp = prefs();
         String[] c = KbTheme.colors(this, sp.getInt("theme", 1));
@@ -957,8 +1084,6 @@ public class SetupActivity extends Activity {
         return k;
     }
 
-    // ---------- গ্যালারি থেকে ছবি ----------
-
     private void pickImage() {
         try {
             Intent i = new Intent(Intent.ACTION_GET_CONTENT);
@@ -997,7 +1122,6 @@ public class SetupActivity extends Activity {
                 throw new Exception("decode failed");
             }
 
-            // ছবি কাত হয়ে থাকলে সোজা করে নেয়
             if (Build.VERSION.SDK_INT >= 24) {
                 try {
                     InputStream in3 = getContentResolver().openInputStream(uri);
@@ -1062,8 +1186,6 @@ public class SetupActivity extends Activity {
                 .setNegativeButton("বন্ধ করুন", null)
                 .show();
     }
-
-    // ---------- Tab 3: Settings ----------
 
     private View buildSettingsPage() {
         ScrollView sv = new ScrollView(this);
@@ -1168,8 +1290,6 @@ public class SetupActivity extends Activity {
         return row;
     }
 
-    // ================= Actions =================
-
     private void askMic() {
         if (Build.VERSION.SDK_INT >= 23) {
             requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 1);
@@ -1184,8 +1304,6 @@ public class SetupActivity extends Activity {
         InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
         imm.showInputMethodPicker();
     }
-
-    // ================= কিবোর্ডের উচ্চতা / শব্দ ও ভাইব্রেশন =================
 
     private void showHeightDialog() {
         final android.content.SharedPreferences sp = getSharedPreferences("desh_settings", MODE_PRIVATE);
@@ -1281,8 +1399,6 @@ public class SetupActivity extends Activity {
         et.requestFocus();
     }
 
-    // ================= Status checks =================
-
     private boolean micGranted() {
         if (Build.VERSION.SDK_INT < 23) {
             return true;
@@ -1314,8 +1430,6 @@ public class SetupActivity extends Activity {
             return false;
         }
     }
-
-    // ================= Helpers =================
 
     private TextView tv(String text, int sp, int color, boolean bold) {
         TextView t = new TextView(this);
@@ -1365,9 +1479,6 @@ public class SetupActivity extends Activity {
         return (int) (v * getResources().getDisplayMetrics().density + 0.5f);
     }
 
-    // ================= Custom views =================
-
-    /** অ্যাপের লোগো (কোড দিয়ে আঁকা: গাঢ় সবুজ বর্গ, সাদা পিন, "ব"). */
     private static class LogoView extends View {
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF r = new RectF();
@@ -1413,7 +1524,6 @@ public class SetupActivity extends Activity {
         }
     }
 
-    /** সেটআপ স্ক্রিনের হালকা লাইনের নকশা. */
     private static class PatternView extends View {
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
 
@@ -1439,7 +1549,6 @@ public class SetupActivity extends Activity {
         }
     }
 
-    /** নিচের মেনুর আইকন (কোড দিয়ে আঁকা). 0 = কিবোর্ড, 1 = থিম, 2 = সেটিংস */
     private static class IconView extends View {
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF r = new RectF();
