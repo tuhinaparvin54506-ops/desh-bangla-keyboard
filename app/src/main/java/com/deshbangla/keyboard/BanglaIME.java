@@ -62,7 +62,6 @@ public class BanglaIME extends InputMethodService {
     private static final String MSG_WAIT = "Please wait...";
     private static final String MSG_SPEAK = "Speak now...";
 
-    // Colors (dark theme)
     private String C_BG = "#0D1B1C";
     private String C_KEY = "#26302F";
     private String C_KEY_PRESSED = "#3C4D4A";
@@ -73,7 +72,6 @@ public class BanglaIME extends InputMethodService {
     private String C_ACCENT = "#7FCBBE";
     private String C_HINT = "#9AA5A3";
 
-    // থিম ও ব্যাকগ্রাউন্ড ছবি (SetupActivity-র "থিম" ট্যাব থেকে সেভ হয়)
     private int cTxt = Color.WHITE;
     private boolean imgOn = false;
     private boolean keyBorder = false;
@@ -97,7 +95,6 @@ public class BanglaIME extends InputMethodService {
     private long lastNetToast = 0;
     private int trPrevMode = EN;
 
-    // অনলাইন Banglish অনুবাদ (ইন্টারনেট ছাড়া চলে না)
     private static final String NET_MSG = "Internet connection is required for this feature.";
     private int convSeq = 0;
 
@@ -114,12 +111,10 @@ public class BanglaIME extends InputMethodService {
     private boolean mutedMusic = false;
     private boolean mutedSystem = false;
 
-    // মাইকের ওঠানামা (রিং) এর জন্য
     private View pulseView;
     private GradientDrawable pulseRing;
     private float pulseLevel = 0f;
 
-    // ক্লিপবোর্ড হিস্ট্রি ও পিন
     private boolean clipOpen = false;
     private boolean addingClip = false;
     private ClipboardManager.OnPrimaryClipChangedListener clipListener;
@@ -134,7 +129,6 @@ public class BanglaIME extends InputMethodService {
         }
     }
 
-    // পরিষ্কার ক্লিপবোর্ড লোগো (বক্স বা বর্ডার ছাড়া)
     private static class ClipGlyph extends View {
         private final int iconColor;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -181,7 +175,6 @@ public class BanglaIME extends InputMethodService {
         }
     }
 
-    // পরিষ্কার ট্রান্সলেট আইকন (কোনো বক্স বা বর্ডার ছাড়া)
     private static class TranslateGlyph extends View {
         private final int iconColor;
         private final Paint strokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -207,7 +200,6 @@ public class BanglaIME extends InputMethodService {
             strokePaint.setStrokeCap(Paint.Cap.ROUND);
             strokePaint.setStrokeJoin(Paint.Join.ROUND);
 
-            // বাম-উপরের "A"
             textPaint.setStyle(Paint.Style.FILL);
             textPaint.setColor(iconColor);
             textPaint.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
@@ -215,7 +207,6 @@ public class BanglaIME extends InputMethodService {
             textPaint.setTextSize(s * 0.44f);
             canvas.drawText("A", w * 0.30f, h * 0.46f, textPaint);
 
-            // ডান-নিচের ফ্রেম + অক্ষর
             cardRect.set(w * 0.40f, h * 0.36f, w * 0.88f, h * 0.84f);
             canvas.drawRoundRect(cardRect, lw * 1.4f, lw * 1.4f, strokePaint);
 
@@ -223,7 +214,6 @@ public class BanglaIME extends InputMethodService {
             textPaint.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL));
             canvas.drawText("\u0985", w * 0.64f, h * 0.68f, textPaint);
 
-            // ছোট তীর নির্দেশক
             float ax1 = w * 0.54f;
             float ay1 = h * 0.20f;
             float ax2 = w * 0.72f;
@@ -234,7 +224,6 @@ public class BanglaIME extends InputMethodService {
         }
     }
 
-    // স্মার্ট সাজেশন / অটো-কারেক্ট
     private String[] sugs = new String[0];
     private String sugTyped = "";
     private String lastOrig = null;
@@ -270,7 +259,7 @@ public class BanglaIME extends InputMethodService {
     };
 
     private static final String[][] SYM2_ROWS = {
-        {"~", "`", "|", "\u2022", "\u221A", "\u03C0", "\u00F7", "\u00D7", "\u00B6", "\u2206"},
+        {"~", "`", "|", "\u2022", "\u221A", "\u03C0", "\u00F7", "\u00D7", "\u00B6", "\u0394"},
         {"\u00A3", "\u00A2", "\u20AC", "\u00A5", "^", "\u00B0", "=", "{", "}", "\\"},
         {"\u00A9", "\u00AE", "\u2122", "\u2713", "[", "]", "\u00AB", "\u00BB", "\u2260", "\u2248"},
         {"<PAGE>", "\u00A1", "\u00BF", "_", "\u2026", "\u00A7", "\u2116", "<DEL>"}
@@ -299,7 +288,6 @@ public class BanglaIME extends InputMethodService {
         "🇧🇩 🇮🇳 🇺🇸 🇬🇧 🇵🇰 🇳🇵 🇱🇰 🇧🇹 🇲🇻 🇦🇫 🇨🇳 🇯🇵 🇰🇷 🇸🇦 🇦🇪 🇶🇦 🇰🇼 🇴🇲 🇲🇾 🇸🇬 🇹🇭 🇮🇩 🇦🇺 🇨🇦 🇩🇪 🇫🇷 🇮🇹 🇪🇸 🇷🇺 🇧🇷 🇹🇷 🇪🇬 🇿🇦 🇳🇬 🇲🇽 🇦🇷 🇳🇱 🇸🇪 🇨🇭 🏳 🏴 🏁 🚩"
     };
 
-    // Banglish (Bangla -> English letters) tables
     private static final String CONS = "কখগঘঙচছজঝঞটঠডঢণতথদধনপফবভমযরলশষসহ\u09DC\u09DD\u09DF\u09CE";
     private static final String[] CONS_R = {
         "k", "kh", "g", "gh", "ng", "ch", "chh", "j", "jh", "n",
@@ -485,8 +473,6 @@ public class BanglaIME extends InputMethodService {
         bar.addView(mic);
         return bar;
     }
-
-    // ---------- Emoji panel ----------
 
     private View emojiPanel() {
         LinearLayout box = new LinearLayout(this);
@@ -695,8 +681,6 @@ public class BanglaIME extends InputMethodService {
         box.addView(row);
         return box;
     }
-
-    // ---------- Banglish typing bar ----------
 
     private View makeLogo() {
         FrameLayout btn = new FrameLayout(this);
@@ -967,8 +951,6 @@ public class BanglaIME extends InputMethodService {
         render();
     }
 
-    // ---------- ইন্টারনেট দিয়ে Banglish অনুবাদ ----------
-
     private void netMissing() {
         toast(NET_MSG);
         if (trPreview != null) {
@@ -978,8 +960,13 @@ public class BanglaIME extends InputMethodService {
     }
 
     private void banglishOnline(final String bn, final Done done) {
+        String localSentence = BnDict.lookupSentence(bn);
+        if (localSentence != null && !localSentence.isEmpty()) {
+            done.ok(localSentence);
+            return;
+        }
         if (!OnlineTranslit.hasInternet(this)) {
-            netMissing();
+            done.ok(toBanglish(bn));
             return;
         }
         OnlineTranslit.romanize(bn, new OnlineTranslit.Callback() {
@@ -1035,10 +1022,6 @@ public class BanglaIME extends InputMethodService {
         if (key.length() == 1) {
             char c = key.charAt(0);
             if (c >= '\u0980' && c <= '\u09FF' && c != '\u0964') {
-                if (!OnlineTranslit.hasInternet(this)) {
-                    netMissing();
-                    return true;
-                }
                 trVoiceText = "";
                 bnBuf.append(c);
                 refreshComposing();
@@ -1455,8 +1438,6 @@ public class BanglaIME extends InputMethodService {
             mutedSystem = false;
         }
     }
-
-    // ---------- Mic pulse + Clipboard ----------
 
     private void applyPulse(float lvl) {
         if (pulseView == null) {
@@ -2064,8 +2045,6 @@ public class BanglaIME extends InputMethodService {
         }
     }
 
-    // ---------- Voice ----------
-
     private boolean voiceReady() {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
                 != PackageManager.PERMISSION_GRANTED) {
@@ -2083,10 +2062,6 @@ public class BanglaIME extends InputMethodService {
     }
 
     private void openVoice() {
-        if (voiceLang == VL_BANGLISH && !OnlineTranslit.hasInternet(this)) {
-            netMissing();
-            return;
-        }
         if (!voiceReady()) {
             return;
         }
@@ -2120,10 +2095,6 @@ public class BanglaIME extends InputMethodService {
         if (l == voiceLang) {
             return;
         }
-        if (l == VL_BANGLISH && !OnlineTranslit.hasInternet(this)) {
-            netMissing();
-            return;
-        }
         voiceLang = l;
         if (listening) {
             if (recognizer != null) {
@@ -2148,10 +2119,6 @@ public class BanglaIME extends InputMethodService {
     private void toggleContinuous(int lang) {
         if (listening || keepOn) {
             stopContinuous();
-            return;
-        }
-        if ((trOn || lang == VL_BANGLISH) && !OnlineTranslit.hasInternet(this)) {
-            netMissing();
             return;
         }
         if (!voiceReady()) {
@@ -2298,11 +2265,9 @@ public class BanglaIME extends InputMethodService {
                         InputConnection ic = getCurrentInputConnection();
                         if (trOn && !voiceBar) {
                             trVoiceText = text;
-                            if (ic != null) {
-                                if (bnBuf.length() > 0) {
-                                    ic.finishComposingText();
-                                    bnBuf.setLength(0);
-                                }
+                            if (ic != null && bnBuf.length() > 0) {
+                                ic.finishComposingText();
+                                bnBuf.setLength(0);
                             }
                             banglishOnline(text, new Done() {
                                 @Override
@@ -2359,11 +2324,13 @@ public class BanglaIME extends InputMethodService {
         recognizer.startListening(intent);
     }
 
-    // ---------- Banglish converter ----------
-
     private static final HashMap<String, String> COMMON = OnlineTranslit.COMMON;
 
     private String bnWordFixed(String w) {
+        String dict = BnDict.convert(w);
+        if (dict != null) {
+            return dict;
+        }
         String r = COMMON.get(w);
         if (r != null) {
             return r;
@@ -2372,6 +2339,10 @@ public class BanglaIME extends InputMethodService {
     }
 
     private String toBanglish(String s) {
+        String exactSentence = BnDict.lookupSentence(s);
+        if (exactSentence != null && !exactSentence.isEmpty()) {
+            return exactSentence;
+        }
         StringBuilder out = new StringBuilder();
         StringBuilder run = new StringBuilder();
         for (int i = 0; i < s.length(); i++) {
@@ -2491,8 +2462,6 @@ public class BanglaIME extends InputMethodService {
         return g;
     }
 
-    // ---------- থিম: রঙ, ব্যাকগ্রাউন্ড ছবি, কি-বর্ডার ----------
-
     private void applyTheme() {
         android.content.SharedPreferences sp = getSharedPreferences("desh_settings", MODE_PRIVATE);
         String[] c = KbTheme.colors(this, sp.getInt("theme", 1));
@@ -2531,8 +2500,6 @@ public class BanglaIME extends InputMethodService {
         }
         return col;
     }
-
-    // ---------- স্মার্ট বার, অটো-কারেক্ট ও স্পেসবার সোয়াইপ ----------
 
     @Override
     public void onUpdateSelection(int oldSelStart, int oldSelEnd, int newSelStart, int newSelEnd,
@@ -3080,8 +3047,6 @@ public class BanglaIME extends InputMethodService {
                     android.view.HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
         }
     }
-
-    // ---------- সেটিংস: কিবোর্ডের উচ্চতা, শব্দ ও ভাইব্রেশন ----------
 
     private float heightScale() {
         int h = getSharedPreferences("desh_settings", MODE_PRIVATE).getInt("height", 1);
