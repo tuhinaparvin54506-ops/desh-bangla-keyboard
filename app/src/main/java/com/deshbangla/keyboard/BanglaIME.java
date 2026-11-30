@@ -134,14 +134,14 @@ public class BanglaIME extends InputMethodService {
         }
     }
 
-    // পরিষ্কার ক্লিপবোর্ড লোগো (বক্স বা বর্ডার ছাড়া)
-    private static class ClipGlyph extends View {
+    // পরিষ্কার ট্রান্সলেট আইকন (কোনো বক্স বা বর্ডার ছাড়া)
+    private static class TranslateGlyph extends View {
         private final int iconColor;
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final RectF boardRect = new RectF();
-        private final RectF clipRect = new RectF();
+        private final Paint strokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF cardRect = new RectF();
 
-        ClipGlyph(Context context, int iconColor) {
+        TranslateGlyph(Context context, int iconColor) {
             super(context);
             this.iconColor = iconColor;
         }
@@ -151,33 +151,39 @@ public class BanglaIME extends InputMethodService {
             super.onDraw(canvas);
             float w = getWidth();
             float h = getHeight();
-            float stroke = Math.max(1.8f, Math.min(w, h) * 0.085f);
+            float s = Math.min(w, h);
+            float lw = Math.max(1.4f, s * 0.065f);
 
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(stroke);
-            paint.setColor(iconColor);
-            paint.setStrokeCap(Paint.Cap.ROUND);
-            paint.setStrokeJoin(Paint.Join.ROUND);
+            strokePaint.setStyle(Paint.Style.STROKE);
+            strokePaint.setStrokeWidth(lw);
+            strokePaint.setColor(iconColor);
+            strokePaint.setStrokeCap(Paint.Cap.ROUND);
+            strokePaint.setStrokeJoin(Paint.Join.ROUND);
 
-            float padX = w * 0.23f;
-            float topY = h * 0.24f;
-            float botY = h * 0.84f;
-            boardRect.set(padX, topY, w - padX, botY);
-            canvas.drawRoundRect(boardRect, stroke * 1.4f, stroke * 1.4f, paint);
+            // বাম-উপরের "A"
+            textPaint.setStyle(Paint.Style.FILL);
+            textPaint.setColor(iconColor);
+            textPaint.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
+            textPaint.setTextAlign(Paint.Align.CENTER);
+            textPaint.setTextSize(s * 0.44f);
+            canvas.drawText("A", w * 0.30f, h * 0.46f, textPaint);
 
-            float clipW = (w - padX * 2f) * 0.44f;
-            float cx = w * 0.5f;
-            clipRect.set(cx - clipW * 0.5f, h * 0.14f, cx + clipW * 0.5f, topY + stroke * 1.3f);
-            paint.setStyle(Paint.Style.FILL);
-            canvas.drawRoundRect(clipRect, stroke, stroke, paint);
+            // ডান-নিচের ফ্রেম + অক্ষর
+            cardRect.set(w * 0.40f, h * 0.36f, w * 0.88f, h * 0.84f);
+            canvas.drawRoundRect(cardRect, lw * 1.4f, lw * 1.4f, strokePaint);
 
-            paint.setStyle(Paint.Style.STROKE);
-            float lineLeft = padX + (w - padX * 2f) * 0.24f;
-            float lineRight = w - padX - (w - padX * 2f) * 0.24f;
-            float y1 = h * 0.47f;
-            float y2 = h * 0.63f;
-            canvas.drawLine(lineLeft, y1, lineRight, y1, paint);
-            canvas.drawLine(lineLeft, y2, lineRight, y2, paint);
+            textPaint.setTextSize(s * 0.25f);
+            textPaint.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL));
+            canvas.drawText("\u0985", w * 0.64f, h * 0.68f, textPaint);
+
+            // ছোট তীর নির্দেশক
+            float ax1 = w * 0.54f;
+            float ay1 = h * 0.20f;
+            float ax2 = w * 0.72f;
+            float ay2 = h * 0.20f;
+            canvas.drawLine(ax1, ay1, ax2, ay2, strokePaint);
+            canvas.drawLine(ax2 - lw * 1.6f, ay2 - lw * 1.4f, ax2, ay2, strokePaint);
+            canvas.drawLine(ax2 - lw * 1.6f, ay2 + lw * 1.4f, ax2, ay2, strokePaint);
         }
     }
 
@@ -419,7 +425,6 @@ public class BanglaIME extends InputMethodService {
         space.setLayoutParams(new LinearLayout.LayoutParams(
                 0, LinearLayout.LayoutParams.MATCH_PARENT, 1f));
         bar.addView(space);
-        bar.addView(makeClipBtn());
         bar.addView(makeLogo());
 
         ImageButton mic = makeMic();
@@ -646,22 +651,27 @@ public class BanglaIME extends InputMethodService {
     // ---------- Banglish typing bar ----------
 
     private View makeLogo() {
-        TextView logo = new TextView(this);
-        logo.setText("A\u6587");
-        logo.setTextColor(cTxt);
-        logo.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        logo.setGravity(Gravity.CENTER);
-        logo.setBackground(pill(C_KEY, 12));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(40), dp(34));
-        lp.setMargins(dp(4), dp(3), dp(4), dp(3));
-        logo.setLayoutParams(lp);
-        logo.setOnClickListener(new View.OnClickListener() {
+        FrameLayout btn = new FrameLayout(this);
+        btn.setClickable(true);
+        btn.setBackgroundColor(Color.TRANSPARENT);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(38), dp(38));
+        lp.setMargins(dp(2), dp(3), dp(2), dp(3));
+        btn.setLayoutParams(lp);
+
+        TranslateGlyph glyph = new TranslateGlyph(this, cTxt);
+        if (imgOn) {
+            glyph.setAlpha(0.95f);
+        }
+        btn.addView(glyph, new FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER));
+
+        btn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
+                keyFeedback(v, "<TAP>");
                 openTranslit();
             }
         });
-        return logo;
+        return btn;
     }
 
     private TextView trPill(String text, boolean strong) {
@@ -1398,7 +1408,7 @@ public class BanglaIME extends InputMethodService {
         }
     }
 
-    // ---------- Mic pulse + Clipboard (Clean Borderless Logo + English Panel) ----------
+    // ---------- Mic pulse + Clipboard ----------
 
     private void applyPulse(float lvl) {
         if (pulseView == null) {
@@ -1428,30 +1438,6 @@ public class BanglaIME extends InputMethodService {
             }
         } catch (Throwable t) {
         }
-    }
-
-    private View makeClipBtn() {
-        FrameLayout btn = new FrameLayout(this);
-        btn.setClickable(true);
-        btn.setBackgroundColor(Color.TRANSPARENT);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(38), dp(38));
-        lp.setMargins(dp(3), dp(3), dp(3), dp(3));
-        btn.setLayoutParams(lp);
-
-        ClipGlyph glyph = new ClipGlyph(this, cTxt);
-        if (imgOn) {
-            glyph.setAlpha(0.95f);
-        }
-        btn.addView(glyph, new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER));
-
-        btn.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                keyFeedback(v, "<TAP>");
-                openClip();
-            }
-        });
-        return btn;
     }
 
     private boolean isClipboardEnabled() {
@@ -2594,11 +2580,11 @@ public class BanglaIME extends InputMethodService {
                 }
             }
             if (emptySugs) {
-                bar.addView(makeClipBtn());
                 View sp = new View(this);
                 sp.setLayoutParams(new LinearLayout.LayoutParams(
                         0, LinearLayout.LayoutParams.MATCH_PARENT, 1f));
                 bar.addView(sp);
+                bar.addView(makeLogo());
                 slotViews[0] = null;
                 slotViews[1] = null;
                 slotViews[2] = null;
@@ -2713,13 +2699,7 @@ public class BanglaIME extends InputMethodService {
                 0, dp(36), 1f));
         bar.addView(emptySlot);
 
-        bar.addView(trayItem("A\u6587  Translate", 1f, new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                menuOpen = false;
-                openTranslit();
-            }
-        }));
+        bar.addView(makeLogo());
         if (withClose) {
             bar.addView(trayItem("\u2715", 0.45f, new View.OnClickListener() {
                 @Override
