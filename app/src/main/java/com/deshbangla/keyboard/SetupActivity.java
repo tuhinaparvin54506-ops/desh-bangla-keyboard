@@ -440,7 +440,7 @@ public class SetupActivity extends Activity {
         bar.setLayoutParams(new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
-        String[] names = {"হোম", "থিম", "সেটিংস"};
+        String[] names = {"Home", "Theme", "Settings"};
         for (int i = 0; i < 3; i++) {
             final int k = i;
             LinearLayout item = new LinearLayout(this);
@@ -1239,79 +1239,151 @@ public class SetupActivity extends Activity {
                         refreshThemesPage();
                     }
                 })
-                .setNegativeButton("বন্ধ করুন", null)
+                .setNegativeButton("Bondho korun", null)
                 .show();
     }
 
     private View buildSettingsPage() {
         ScrollView sv = new ScrollView(this);
+        sv.setVerticalScrollBarEnabled(false);
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(dp(14), dp(10), dp(14), dp(16));
+        col.setPadding(dp(16), dp(10), dp(16), dp(20));
 
-        TextView h = tv("সেটিংস", 22, C_TEXT, true);
+        TextView h = tv("Settings", 28, C_TEXT, true);
         LinearLayout.LayoutParams hp = matchWrap();
-        hp.setMargins(dp(4), dp(4), 0, dp(10));
+        hp.setMargins(dp(4), dp(6), 0, 0);
         col.addView(h, hp);
+
+        TextView hs = tv("Keyboard-ke nijer moto shajiye nin", 13, C_SUB, false);
+        LinearLayout.LayoutParams hsp = matchWrap();
+        hsp.setMargins(dp(4), dp(2), 0, dp(6));
+        col.addView(hs, hsp);
+
+        // ১. SETUP
+        col.addView(settingGroup("SETUP", new View[]{
+                modernRow(0, "Keyboard Chalu Korun", "Phoner settings-e keyboard chalu korun",
+                        new View.OnClickListener() {
+                            @Override
+                            public void onClick(View v) {
+                                openKeyboardSettings();
+                            }
+                        }),
+                modernRow(1, "Keyboard Bechhe Nin", "Ei keyboard-ke bortoman keyboard korun",
+                        new View.OnClickListener() {
+                            @Override
+                            public void onClick(View v) {
+                                pickKeyboard();
+                            }
+                        }),
+                modernRow(2, "Microphone Permission", "Voice typing-er jonno dorkar",
+                        new View.OnClickListener() {
+                            @Override
+                            public void onClick(View v) {
+                                askMic();
+                            }
+                        })
+        }));
+
+        // ২. PREFERENCES
+        col.addView(settingGroup("PREFERENCES", new View[]{
+                modernRow(3, "Type Kore Dekhun", "Keyboard porikkha korun",
+                        new View.OnClickListener() {
+                            @Override
+                            public void onClick(View v) {
+                                openTest("Test");
+                            }
+                        }),
+                modernRow(4, "Keyboard Height", "Keyboard chhoto-boro korun",
+                        new View.OnClickListener() {
+                            @Override
+                            public void onClick(View v) {
+                                showHeightDialog();
+                            }
+                        }),
+                modernRow(5, "Sound & Vibration", "Key tiple sound ba kapuni",
+                        new View.OnClickListener() {
+                            @Override
+                            public void onClick(View v) {
+                                showFeedbackDialog();
+                            }
+                        })
+        }));
+
+        // ৩. ABOUT
+        col.addView(settingGroup("ABOUT", new View[]{
+                modernRow(6, "About", "Desh Bangla Keyboard",
+                        new View.OnClickListener() {
+                            @Override
+                            public void onClick(View v) {
+                                showAbout();
+                            }
+                        })
+        }));
+
+        sv.addView(col);
+        return sv;
+    }
+
+    private View settingGroup(String label, View[] rows) {
+        LinearLayout wrap = new LinearLayout(this);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+
+        TextView t = tv(label, 11, C_GREEN, true);
+        if (Build.VERSION.SDK_INT >= 21) {
+            t.setLetterSpacing(0.14f);
+        }
+        LinearLayout.LayoutParams tp = matchWrap();
+        tp.setMargins(dp(6), dp(18), 0, dp(8));
+        wrap.addView(t, tp);
 
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(rounded(Color.WHITE, 18));
+        card.setBackground(stroked(Color.WHITE, 20, Color.parseColor("#E3EAE7"), 1));
         elevate(card, 2);
+        for (int i = 0; i < rows.length; i++) {
+            if (i > 0) {
+                View line = new View(this);
+                line.setBackgroundColor(Color.parseColor("#EEF2F0"));
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, dp(1));
+                lp.setMargins(dp(74), 0, dp(16), 0);
+                card.addView(line, lp);
+            }
+            card.addView(rows[i]);
+        }
+        wrap.addView(card, matchWrap());
+        return wrap;
+    }
 
-        card.addView(settingRow("কিবোর্ড চালু করুন", "ফোনের সেটিংসে কিবোর্ড চালু করুন", false,
-                new View.OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        openKeyboardSettings();
-                    }
-                }));
-        card.addView(settingRow("কিবোর্ড বেছে নিন", "এই কিবোর্ডকে বর্তমান কিবোর্ড করুন", false,
-                new View.OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        pickKeyboard();
-                    }
-                }));
-        card.addView(settingRow("মাইক্রোফোনের অনুমতি", "ভয়েস টাইপের জন্য দরকার", false,
-                new View.OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        askMic();
-                    }
-                }));
-        card.addView(settingRow("টাইপ করে দেখুন", "কিবোর্ড পরীক্ষা করুন", false,
-                new View.OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        openTest("পরীক্ষা");
-                    }
-                }));
-        card.addView(settingRow("কিবোর্ডের উচ্চতা", "কিবোর্ড ছোট-বড় করুন", false,
-                new View.OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        showHeightDialog();
-                    }
-                }));
-        card.addView(settingRow("শব্দ ও ভাইব্রেশন", "কী টিপলে শব্দ বা কাঁপুনি", false,
-                new View.OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        showFeedbackDialog();
-                    }
-                }));
-        card.addView(settingRow("সম্পর্কে", "Desh Bangla Keyboard", false,
-                new View.OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        showAbout();
-                    }
-                }));
+    private View modernRow(int iconType, String title, String sub, View.OnClickListener click) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(16), dp(13), dp(14), dp(13));
 
-        col.addView(card, matchWrap());
-        sv.addView(col);
-        return sv;
+        SettingIcon ic = new SettingIcon(this, iconType);
+        ic.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{Color.parseColor("#E3F7EE"), Color.parseColor("#C9EFE0")}));
+        ((GradientDrawable) ic.getBackground()).setCornerRadius(dp(14));
+        ic.setPadding(dp(11), dp(11), dp(11), dp(11));
+        LinearLayout.LayoutParams icp = new LinearLayout.LayoutParams(dp(46), dp(46));
+        icp.setMargins(0, 0, dp(14), 0);
+        row.addView(ic, icp);
+
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.addView(tv(title, 16, C_TEXT, true));
+        LinearLayout.LayoutParams sp2 = matchWrap();
+        sp2.setMargins(0, dp(2), 0, 0);
+        col.addView(tv(sub, 12, C_SUB, false), sp2);
+        row.addView(col, new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView arrow = tv("\u203A", 24, Color.parseColor("#9BB0A8"), false);
+        row.addView(arrow, wrapWrap());
+        row.setOnClickListener(click);
+        return row;
     }
 
     private View settingRow(String title, String sub, final boolean soon, View.OnClickListener click) {
@@ -1363,30 +1435,30 @@ public class SetupActivity extends Activity {
 
     private void showHeightDialog() {
         final android.content.SharedPreferences sp = getSharedPreferences("desh_settings", MODE_PRIVATE);
-        final String[] names = {"ছোট", "মাঝারি (আগের মতো)", "বড়"};
+        final String[] names = {"Chhoto", "Majhari (ager moto)", "Boro"};
         int cur = sp.getInt("height", 1);
         new AlertDialog.Builder(this)
-                .setTitle("কিবোর্ডের উচ্চতা")
+                .setTitle("Keyboard Height")
                 .setSingleChoiceItems(names, cur, new DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(DialogInterface d, int which) {
                         sp.edit().putInt("height", which).apply();
                         Toast.makeText(SetupActivity.this,
-                                "সেভ হয়েছে। কিবোর্ড আবার খুললে নতুন মাপ দেখবেন।",
+                                "Save hoyeche. Keyboard abar khulle notun maap dekhben.",
                                 Toast.LENGTH_SHORT).show();
                         d.dismiss();
                     }
                 })
-                .setNegativeButton("বন্ধ করুন", null)
+                .setNegativeButton("Bondho korun", null)
                 .show();
     }
 
     private void showFeedbackDialog() {
         final android.content.SharedPreferences sp = getSharedPreferences("desh_settings", MODE_PRIVATE);
-        final String[] names = {"কী টিপলে শব্দ", "কী টিপলে ভাইব্রেশন"};
+        final String[] names = {"Key tiple sound", "Key tiple vibration"};
         final boolean[] on = {sp.getBoolean("sound", false), sp.getBoolean("vibrate", true)};
         new AlertDialog.Builder(this)
-                .setTitle("শব্দ ও ভাইব্রেশন")
+                .setTitle("Sound & Vibration")
                 .setMultiChoiceItems(names, on, new DialogInterface.OnMultiChoiceClickListener() {
                     @Override
                     public void onClick(DialogInterface d, int which, boolean checked) {
@@ -1394,19 +1466,19 @@ public class SetupActivity extends Activity {
                         sp.edit().putBoolean(which == 0 ? "sound" : "vibrate", checked).apply();
                     }
                 })
-                .setPositiveButton("ঠিক আছে", null)
+                .setPositiveButton("Thik ache", null)
                 .show();
     }
 
     private void toastSoon() {
-        Toast.makeText(this, "এই সুবিধা শীঘ্রই আসছে", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, "Ei shubidha shigroi ashche", Toast.LENGTH_SHORT).show();
     }
 
     private void showMenu(View anchor) {
         PopupMenu pm = new PopupMenu(this, anchor);
-        pm.getMenu().add(0, 1, 0, "কিবোর্ড চালু করুন");
-        pm.getMenu().add(0, 2, 1, "কিবোর্ড বেছে নিন");
-        pm.getMenu().add(0, 3, 2, "সম্পর্কে");
+        pm.getMenu().add(0, 1, 0, "Keyboard Chalu Korun");
+        pm.getMenu().add(0, 2, 1, "Keyboard Bechhe Nin");
+        pm.getMenu().add(0, 3, 2, "About");
         pm.setOnMenuItemClickListener(new PopupMenu.OnMenuItemClickListener() {
             @Override
             public boolean onMenuItemClick(MenuItem item) {
@@ -1426,15 +1498,15 @@ public class SetupActivity extends Activity {
     private void showAbout() {
         new AlertDialog.Builder(this)
                 .setTitle("Desh Bangla Keyboard")
-                .setMessage("যা যা আছে:\n\n• English কিবোর্ড\n• বাংলিশ ট্রান্সলেট (Banglish → বাংলা)\n"
-                        + "• ভয়েস টাইপ (কথা বলে লেখা)\n• ক্লিপবোর্ড হিস্ট্রি")
-                .setPositiveButton("ঠিক আছে", null)
+                .setMessage("Ja ja ache:\n\n• English keyboard\n• Banglish translate (Banglish → Bangla)\n"
+                        + "• Voice typing (kotha bole lekha)\n• Clipboard history")
+                .setPositiveButton("Thik ache", null)
                 .show();
     }
 
     private void openTest(String title) {
         final EditText et = new EditText(this);
-        et.setHint("এখানে লিখুন…");
+        et.setHint("Ekhane likhun...");
         et.setMinLines(4);
         et.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
         et.setGravity(Gravity.TOP | Gravity.START);
@@ -1442,9 +1514,9 @@ public class SetupActivity extends Activity {
         holder.setPadding(dp(20), dp(8), dp(20), 0);
         holder.addView(et);
         AlertDialog d = new AlertDialog.Builder(this)
-                .setTitle(title + " — টাইপ করে দেখুন")
+                .setTitle(title + " — Type kore dekhun")
                 .setView(holder)
-                .setPositiveButton("ঠিক আছে", null)
+                .setPositiveButton("Thik ache", null)
                 .create();
         d.show();
         if (d.getWindow() != null) {
@@ -1657,6 +1729,99 @@ public class SetupActivity extends Activity {
                     cv.drawLine(x1, y1, x2, y2, p);
                 }
             }
+        }
+    }
+
+    private static class SettingIcon extends View {
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF r = new RectF();
+        private final Path path = new Path();
+        private final int type;
+
+        SettingIcon(Context c, int type) {
+            super(c);
+            this.type = type;
+        }
+
+        @Override
+        protected void onDraw(Canvas cv) {
+            float w = getWidth() - getPaddingLeft() - getPaddingRight();
+            float h = getHeight() - getPaddingTop() - getPaddingBottom();
+            float s = Math.min(w, h);
+            if (s <= 0) {
+                return;
+            }
+            cv.save();
+            cv.translate(getPaddingLeft() + (w - s) / 2f, getPaddingTop() + (h - s) / 2f);
+            p.setColor(Color.parseColor("#0B7A55"));
+            p.setStrokeWidth(s * 0.095f);
+            p.setStrokeCap(Paint.Cap.ROUND);
+            p.setStrokeJoin(Paint.Join.ROUND);
+            p.setStyle(Paint.Style.STROKE);
+            if (type == 0) {
+                r.set(s * 0.05f, s * 0.22f, s * 0.95f, s * 0.78f);
+                cv.drawRoundRect(r, s * 0.14f, s * 0.14f, p);
+                p.setStyle(Paint.Style.FILL);
+                for (int i = 0; i < 4; i++) {
+                    cv.drawCircle(s * (0.25f + i * 0.17f), s * 0.38f, s * 0.045f, p);
+                    cv.drawCircle(s * (0.25f + i * 0.17f), s * 0.54f, s * 0.045f, p);
+                }
+                p.setStyle(Paint.Style.STROKE);
+                cv.drawLine(s * 0.30f, s * 0.67f, s * 0.70f, s * 0.67f, p);
+            } else if (type == 1) {
+                cv.drawCircle(s * 0.5f, s * 0.5f, s * 0.42f, p);
+                path.reset();
+                path.moveTo(s * 0.30f, s * 0.52f);
+                path.lineTo(s * 0.45f, s * 0.67f);
+                path.lineTo(s * 0.72f, s * 0.36f);
+                cv.drawPath(path, p);
+            } else if (type == 2) {
+                r.set(s * 0.36f, s * 0.06f, s * 0.64f, s * 0.58f);
+                cv.drawRoundRect(r, s * 0.14f, s * 0.14f, p);
+                r.set(s * 0.20f, s * 0.30f, s * 0.80f, s * 0.78f);
+                cv.drawArc(r, 0f, 180f, false, p);
+                cv.drawLine(s * 0.5f, s * 0.78f, s * 0.5f, s * 0.94f, p);
+                cv.drawLine(s * 0.34f, s * 0.94f, s * 0.66f, s * 0.94f, p);
+            } else if (type == 3) {
+                p.setStyle(Paint.Style.FILL);
+                p.setTypeface(Typeface.DEFAULT_BOLD);
+                p.setTextSize(s * 0.78f);
+                p.setTextAlign(Paint.Align.CENTER);
+                cv.drawText("Aa", s * 0.5f, s * 0.76f, p);
+                p.setTypeface(Typeface.DEFAULT);
+            } else if (type == 4) {
+                cv.drawLine(s * 0.5f, s * 0.12f, s * 0.5f, s * 0.88f, p);
+                path.reset();
+                path.moveTo(s * 0.30f, s * 0.32f);
+                path.lineTo(s * 0.5f, s * 0.12f);
+                path.lineTo(s * 0.70f, s * 0.32f);
+                cv.drawPath(path, p);
+                path.reset();
+                path.moveTo(s * 0.30f, s * 0.68f);
+                path.lineTo(s * 0.5f, s * 0.88f);
+                path.lineTo(s * 0.70f, s * 0.68f);
+                cv.drawPath(path, p);
+            } else if (type == 5) {
+                path.reset();
+                path.moveTo(s * 0.08f, s * 0.38f);
+                path.lineTo(s * 0.28f, s * 0.38f);
+                path.lineTo(s * 0.50f, s * 0.18f);
+                path.lineTo(s * 0.50f, s * 0.82f);
+                path.lineTo(s * 0.28f, s * 0.62f);
+                path.lineTo(s * 0.08f, s * 0.62f);
+                path.close();
+                cv.drawPath(path, p);
+                r.set(s * 0.46f, s * 0.34f, s * 0.78f, s * 0.66f);
+                cv.drawArc(r, -50f, 100f, false, p);
+                r.set(s * 0.42f, s * 0.18f, s * 0.98f, s * 0.82f);
+                cv.drawArc(r, -50f, 100f, false, p);
+            } else {
+                cv.drawCircle(s * 0.5f, s * 0.5f, s * 0.42f, p);
+                cv.drawLine(s * 0.5f, s * 0.46f, s * 0.5f, s * 0.72f, p);
+                p.setStyle(Paint.Style.FILL);
+                cv.drawCircle(s * 0.5f, s * 0.29f, s * 0.05f, p);
+            }
+            cv.restore();
         }
     }
 }
