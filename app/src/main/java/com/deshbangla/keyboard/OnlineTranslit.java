@@ -206,7 +206,10 @@ public final class OnlineTranslit {
         "মানুষ", "manush", "ভালোবাসি", "bhalobashi", "ভালোবাসা", "bhalobasha", "সুন্দর", "sundor",
         "বাড়ি", "bari", "কাজ", "kaj", "পড়ি", "pori", "পড়ছি", "porchi",
         "লিখি", "likhi", "লিখছি", "likhchi", "ঘুম", "ghum", "অফিস", "office",
-        "স্কুল", "school", "মোবাইল", "mobile"
+        "স্কুল", "school", "মোবাইল", "mobile",
+        "করছ", "korcho", "বলছ", "bolcho", "যাচ্ছ", "jachcho", "আসছ", "ascho",
+        "খাচ্ছ", "khachcho", "দেখছ", "dekhcho", "পড়ছ", "porcho", "লিখছ", "likhcho",
+        "থাকছ", "thakcho", "চাইছ", "chaicho", "দিচ্ছ", "dichcho", "নিচ্ছ", "nichcho"
         };
         for (int i = 0; i + 1 < p.length; i += 2) {
             COMMON.put(p[i], p[i + 1]);
