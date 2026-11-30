@@ -21,17 +21,12 @@ import java.net.URLEncoder;
 import java.text.Normalizer;
 import java.util.HashMap;
 
-/**
- * বাংলা -> Banglish অনুবাদ ইন্টারনেটের মাধ্যমে করে।
- * ইন্টারনেট না থাকলে ফিচারটি চলে না (BanglaIME ব্যবহারকারীকে জানায়)।
- */
 public final class OnlineTranslit {
 
     private OnlineTranslit() {
     }
 
     public interface Callback {
-        /** online = রোমান অক্ষরে লেখা (পাওয়া না গেলে null) */
         void onResult(String online);
 
         void onError();
@@ -56,12 +51,23 @@ public final class OnlineTranslit {
             NetworkInfo ni = cm.getActiveNetworkInfo();
             return ni != null && ni.isConnected();
         } catch (Throwable e) {
-            // অনুমতি না থাকলে আন্দাজে চালু ধরে নেয়; আসল অনুরোধ ব্যর্থ হলে ত্রুটি দেখাবে
             return true;
         }
     }
 
     public static void romanize(final String bangla, final Callback cb) {
+        String localSentence = BnDict.lookupSentence(bangla);
+        if (localSentence != null && !localSentence.isEmpty()) {
+            final String matched = localSentence;
+            MAIN.post(new Runnable() {
+                @Override
+                public void run() {
+                    cb.onResult(matched);
+                }
+            });
+            return;
+        }
+
         new Thread(new Runnable() {
             @Override
             public void run() {
@@ -111,7 +117,6 @@ public final class OnlineTranslit {
         }).start();
     }
 
-    // উত্তর থেকে রোমান অক্ষরের অংশটা বের করে
     private static String parse(String json) {
         try {
             JSONArray root = new JSONArray(json);
@@ -145,7 +150,6 @@ public final class OnlineTranslit {
         }
     }
 
-    // দাগ/ডায়াক্রিটিক সরিয়ে সহজ Banglish বানায় (āmi -> ami, bhālō -> bhalo)
     static String clean(String s) {
         s = s.replace("ś", "sh").replace("Ś", "Sh").replace("ṣ", "sh").replace("Ṣ", "Sh")
                 .replace("ṅ", "ng").replace("ṁ", "ng").replace("ṃ", "ng").replace("ñ", "n")
@@ -159,13 +163,11 @@ public final class OnlineTranslit {
             }
         }
         String r = sb.toString();
-        // চ = "c", ছ = "ch" (রোমানাইজেশনে) -> চলতি Banglish: চ = "ch", ছ = "chh"
         r = r.replace("ch", "\u0001").replace("c", "ch").replace("\u0001", "chh");
         r = r.replace("Ch", "\u0002").replace("C", "Ch").replace("\u0002", "Chh");
         return r.trim();
     }
 
-    // পরিচিত বাংলা শব্দ -> Banglish বানান (নির্ভুল বানানের জন্য)
     static final HashMap<String, String> COMMON = new HashMap<String, String>();
 
     static {
@@ -216,8 +218,11 @@ public final class OnlineTranslit {
         }
     }
 
-    // পরিচিত শব্দের বানান নিজস্ব তালিকা থেকে নেয়, বাকিটা ইন্টারনেটের উত্তর থেকে
     static String merge(String bn, String online) {
+        String exactSentence = BnDict.lookupSentence(bn);
+        if (exactSentence != null && !exactSentence.isEmpty()) {
+            return exactSentence;
+        }
         String[] bw = bn.trim().split("\\s+");
         String[] ow = online.trim().split("\\s+");
         if (bw.length != ow.length) {
@@ -225,7 +230,8 @@ public final class OnlineTranslit {
         }
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < bw.length; i++) {
-            String c = COMMON.get(bw[i]);
+            String dictWord = BnDict.convert(bw[i]);
+            String c = (dictWord != null) ? dictWord : COMMON.get(bw[i]);
             if (sb.length() > 0) {
                 sb.append(' ');
             }
@@ -235,7 +241,6 @@ public final class OnlineTranslit {
     }
 }
 
-/** মেনু আইকন: ২×২ গোল-কোণা বর্গ */
 final class GridGlyph extends View {
     private final android.graphics.Paint p =
             new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
