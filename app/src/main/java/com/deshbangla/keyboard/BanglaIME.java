@@ -119,7 +119,7 @@ public class BanglaIME extends InputMethodService {
     private GradientDrawable pulseRing;
     private float pulseLevel = 0f;
 
-    // ক্লিপবোর্ড হিস্ট্রি, পিন ও কুইক-পেস্ট চিপ
+    // ক্লিপবোর্ড হিস্ট্রি, পিন ও একবারের কুইক-পেস্ট চিপ
     private boolean clipOpen = false;
     private boolean addingClip = false;
     private String quickClipText = "";
@@ -461,6 +461,15 @@ public class BanglaIME extends InputMethodService {
         return mic;
     }
 
+    private void dismissQuickClipChip() {
+        if (quickClipText.length() == 0) {
+            return;
+        }
+        quickClipText = "";
+        swapTopBar();
+        refreshSuggestions();
+    }
+
     private View makeQuickClipChip() {
         final String txt = quickClipText;
         if (txt == null || txt.trim().length() == 0) {
@@ -513,9 +522,7 @@ public class BanglaIME extends InputMethodService {
                     ic.commitText(txt, 1);
                     shortToast("Pasted");
                 }
-                quickClipText = "";
-                swapTopBar();
-                refreshSuggestions();
+                dismissQuickClipChip();
             }
         });
         return chip;
@@ -1394,10 +1401,6 @@ public class BanglaIME extends InputMethodService {
         if (ic == null) {
             return;
         }
-        if (quickClipText.length() > 0 && !key.startsWith("<")) {
-            quickClipText = "";
-            swapTopBar();
-        }
         if (trOn && mode == BN && handleTranslit(ic, key)) {
             return;
         }
@@ -1418,6 +1421,7 @@ public class BanglaIME extends InputMethodService {
                 if (!sendDefaultEditorAction(true)) {
                     ic.commitText("\n", 1);
                 }
+                dismissQuickClipChip();
                 return;
             case "<SPACE>":
                 autoCorrectBeforeSep(ic);
@@ -1641,9 +1645,7 @@ public class BanglaIME extends InputMethodService {
             if (s.trim().length() == 0) {
                 return;
             }
-            if (!s.equals(quickClipText)) {
-                quickClipText = s;
-            }
+            quickClipText = s;
             addClipHistory(s);
         } catch (Throwable e) {
         }
@@ -1794,9 +1796,7 @@ public class BanglaIME extends InputMethodService {
             ic.commitText(text, 1);
             shortToast("Pasted");
         }
-        if (text.equals(quickClipText)) {
-            quickClipText = "";
-        }
+        quickClipText = "";
         closeClip();
     }
 
@@ -2940,10 +2940,6 @@ public class BanglaIME extends InputMethodService {
             CharSequence after = ic.getTextAfterCursor(1, 0);
             boolean mid = after != null && after.length() > 0 && Character.isLetter(after.charAt(0));
             String typed = mid ? "" : wordBeforeCursor(ic);
-            if (typed.length() > 0 && quickClipText.length() > 0) {
-                quickClipText = "";
-                swapTopBar();
-            }
             String[] ns = typed.length() > 0 ? buildTyped(typed) : buildNext(ic);
             boolean wasEmpty = sugs.length == 0 || (sugs[0].length() == 0 && sugs[1].length() == 0 && sugs[2].length() == 0);
             boolean nowEmpty = ns[0].length() == 0 && ns[1].length() == 0 && ns[2].length() == 0;
