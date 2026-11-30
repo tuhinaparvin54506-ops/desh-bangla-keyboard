@@ -101,6 +101,11 @@ public class BanglaIME extends InputMethodService {
     private String lastOrig = null;
     private String lastFixed = null;
     private String lastRejected = null;
+    private final TextView[] slotViews = new TextView[3];
+    private boolean menuOpen = false;
+    private String menuCtx = "";
+    private boolean swiping = false;
+    private int enterAction = 0;
 
     private static final String[][] BN_ROWS = {
         {"অ", "আ", "ই", "ঈ", "উ", "ঊ", "ঋ", "এ", "ঐ", "ও", "ঔ"},
@@ -210,6 +215,9 @@ public class BanglaIME extends InputMethodService {
         sugs = new String[0];
         sugTyped = "";
         lastOrig = null;
+        menuOpen = false;
+        swiping = false;
+        enterAction = (info == null) ? 0 : (info.imeOptions & EditorInfo.IME_MASK_ACTION);
         captureClip();
         statusMsg = MSG_TAP;
         if (root != null) {
@@ -302,8 +310,8 @@ public class BanglaIME extends InputMethodService {
     }
 
     private View topBar() {
-        if (sugShowing()) {
-            return suggestionBar();
+        if (smartBarOn()) {
+            return smartBar();
         }
         LinearLayout bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.HORIZONTAL);
@@ -916,7 +924,7 @@ public class BanglaIME extends InputMethodService {
         if (mode == SYM) {
             return new String[]{first, ",", "<EMOJI>", "<SPACE>", "<NUM>", punct, "<ENTER>"};
         }
-        return new String[]{first, "<EMOJI>", ",", "<SPACE>", punct, "<ENTER>"};
+        return new String[]{first, "<EMOJI>", "<LANG>", "<SPACE>", punct, "<ENTER>"};
     }
 
     private int langTarget() {
@@ -963,6 +971,18 @@ public class BanglaIME extends InputMethodService {
     private float weightOf(String k) {
         if (mode == NUMP) {
             return 1f;
+        }
+        if (mode == EN || mode == BN) {
+            switch (k) {
+                case "<SYM>":
+                case "<ENTER>":
+                    return 1.4f;
+                case "<EMOJI>":
+                case "<LANG>":
+                    return 1f;
+                case "<SPACE>":
+                    return 4.2f;
+            }
         }
         if (k.equals("<SPACE>")) {
             return 4f;
@@ -1036,7 +1056,7 @@ public class BanglaIME extends InputMethodService {
             t.setTextColor(cTxt);
         }
         if (imgOn) {
-            t.setShadowLayer(3f, 0f, 1f, Color.argb(170, 0, 0, 0));
+            t.setShadowLayer(4f, 0f, 1.5f, Color.argb(200, 0, 0, 0));
         }
         t.setLayoutParams(new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
@@ -1119,7 +1139,7 @@ public class BanglaIME extends InputMethodService {
             case "<DEL>":
                 return "\u232B";
             case "<ENTER>":
-                return "\u21B5";
+                return enterLabel();
             case "<SPACE>":
                 return (mode == NUMP) ? "_" : "Desh Keyboard";
             case "<NUM>":
@@ -1133,7 +1153,7 @@ public class BanglaIME extends InputMethodService {
             case "<BACK>":
                 return (prevMode == BN) ? "অআ" : "ABC";
             case "<LANG>":
-                return (langTarget() == EN) ? "EN" : "বাং";
+                return (langTarget() == EN) ? "EN" : "অ";
         }
         if (isMark(key)) {
             return "\u25CC" + key;
@@ -2051,12 +2071,12 @@ public class BanglaIME extends InputMethodService {
     private int kc(String hex) {
         int col = Color.parseColor(hex);
         if (imgOn) {
-            return KbTheme.withAlpha(col, 190);
+            return KbTheme.withAlpha(col, 210);
         }
         return col;
     }
 
-    // ---------- স্মার্ট সাজেশন, অটো-কারেক্ট ও স্পেসবার সোয়াইপ (নতুন যোগ) ----------
+    // ---------- স্মার্ট বার: মেনু | ৩টি সাজেশন | ভয়েস, অটো-কারেক্ট ও স্পেসবার সোয়াইপ (নতুন যোগ) ----------
 
     @Override
     public void onUpdateSelection(int oldSelStart, int oldSelEnd, int newSelStart, int newSelEnd,
@@ -2066,15 +2086,43 @@ public class BanglaIME extends InputMethodService {
         refreshSuggestions();
     }
 
-    private boolean sugShowing() {
-        return sugs.length > 0 && (mode == EN || mode == BN) && !trOn && !voiceBar && !clipOpen;
+    private boolean smartBarOn() {
+        return getSharedPreferences("desh_settings", MODE_PRIVATE).getBoolean("smart_bar", true);
     }
 
     private boolean autoCorrectOn() {
         return getSharedPreferences("desh_settings", MODE_PRIVATE).getBoolean("autocorrect", true);
     }
 
-    // কার্সরের ঠিক আগের শব্দটা (ইংরেজি মোডে ইংরেজি অক্ষর, বাংলা মোডে বাংলা অক্ষর)
+    private boolean textMode() {
+        return (mode == EN || mode == BN) && !trOn && !voiceBar && !clipOpen;
+    }
+
+    // এন্টার কী-তে লেখার ধরন অনুযায়ী চিহ্ন (সার্চ বক্সে 🔍)
+    private String enterLabel() {
+        if (enterAction == EditorInfo.IME_ACTION_SEARCH) {
+            return "\uD83D\uDD0D";
+        }
+        if (enterAction == EditorInfo.IME_ACTION_SEND) {
+            return "\u27A4";
+        }
+        return "\u21B5";
+    }
+
+    private String beforeText() {
+        try {
+            InputConnection ic = getCurrentInputConnection();
+            if (ic == null) {
+                return "";
+            }
+            CharSequence b = ic.getTextBeforeCursor(40, 0);
+            return b == null ? "" : b.toString();
+        } catch (Throwable e) {
+            return "";
+        }
+    }
+
+    // কার্সরের ঠিক আগের শব্দ (ইংরেজি মোডে ইংরেজি অক্ষর, বাংলা মোডে বাংলা অক্ষর)
     private String wordBeforeCursor(InputConnection ic) {
         CharSequence b = ic.getTextBeforeCursor(32, 0);
         if (b == null) {
@@ -2106,99 +2154,301 @@ public class BanglaIME extends InputMethodService {
         }
     }
 
-    private void refreshSuggestions() {
-        String[] ns = new String[0];
-        String typed = "";
-        try {
-            InputConnection ic = getCurrentInputConnection();
-            if (ic != null && (mode == EN || mode == BN) && !trOn && !voiceBar && !clipOpen) {
-                CharSequence after = ic.getTextAfterCursor(1, 0);
-                boolean mid = after != null && after.length() > 0 && Character.isLetter(after.charAt(0));
-                if (!mid) {
-                    typed = wordBeforeCursor(ic);
-                    if (typed.length() > 0) {
-                        ns = WordList.suggest(typed, mode == BN, autoCorrectOn());
-                    }
-                }
-            }
-        } catch (Throwable e) {
-            ns = new String[0];
-        }
-        if (java.util.Arrays.equals(ns, sugs) && typed.equals(sugTyped)) {
-            return;
-        }
-        boolean hadBar = sugShowing();
-        sugs = ns;
-        sugTyped = typed;
-        if (hadBar || sugShowing()) {
-            swapTopBar();
-        }
+    private int tint(int alpha) {
+        return Color.argb(alpha, Color.red(cTxt), Color.green(cTxt), Color.blue(cTxt));
     }
 
-    private View suggestionBar() {
+    private android.graphics.drawable.Drawable softBg(int normalAlpha, int radiusDp) {
+        StateListDrawable s = new StateListDrawable();
+        GradientDrawable p = new GradientDrawable();
+        p.setColor(tint(70));
+        p.setCornerRadius(dp(radiusDp));
+        GradientDrawable n = new GradientDrawable();
+        n.setColor(tint(normalAlpha));
+        n.setCornerRadius(dp(radiusDp));
+        s.addState(new int[]{android.R.attr.state_pressed}, p);
+        s.addState(new int[]{}, n);
+        return s;
+    }
+
+    // ওপরের বার: বামে মেনু, মাঝে ৩টি সাজেশন, ডানে ভয়েস
+    private View smartBar() {
         LinearLayout bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setLayoutParams(new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(46)));
-        int n = Math.min(3, sugs.length);
-        for (int i = 0; i < n; i++) {
-            final String s = sugs[i];
-            TextView t = new TextView(this);
-            t.setText(s);
-            t.setSingleLine(true);
-            t.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            t.setGravity(Gravity.CENTER);
-            t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-            t.setPadding(dp(4), 0, dp(4), 0);
-            if (i == 0) {
-                t.setTextColor(Color.parseColor(C_ACCENT));
-                t.setTypeface(null, android.graphics.Typeface.BOLD);
-            } else {
-                t.setTextColor(cTxt);
+        for (int i = 0; i < 3; i++) {
+            slotViews[i] = null;
+        }
+        bar.addView(menuButton());
+
+        boolean slots = (mode == EN || mode == BN) && !menuOpen;
+        if (slots) {
+            if (sugs.length != 3) {
+                sugs = defaultSugs();
+                sugTyped = "";
             }
-            t.setBackground(bg(C_SPECIAL, C_SPECIAL_PRESSED));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(36), 1f);
-            lp.setMargins(dp(3), 0, dp(3), 0);
-            t.setLayoutParams(lp);
-            t.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    keyFeedback(v, "<TAP>");
-                    applySuggestion(s);
+            for (int i = 0; i < 3; i++) {
+                if (i > 0) {
+                    bar.addView(divider());
                 }
-            });
-            bar.addView(t);
+                bar.addView(makeSlot(i));
+            }
+        } else {
+            addTray(bar, mode == EN || mode == BN);
         }
 
-        TextView auto = new TextView(this);
-        auto.setText("অটো");
-        auto.setGravity(Gravity.CENTER);
-        auto.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        auto.setTextColor(autoCorrectOn() ? Color.parseColor(C_ACCENT) : Color.parseColor(C_HINT));
-        auto.setBackground(bg(C_SPECIAL, C_SPECIAL_PRESSED));
-        LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(dp(44), dp(36));
-        ap.setMargins(dp(3), 0, dp(6), 0);
-        auto.setLayoutParams(ap);
-        auto.setOnClickListener(new View.OnClickListener() {
+        ImageButton mic = makeMic();
+        mic.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                android.content.SharedPreferences sp = getSharedPreferences("desh_settings", MODE_PRIVATE);
-                boolean now = !sp.getBoolean("autocorrect", true);
-                sp.edit().putBoolean("autocorrect", now).apply();
-                toast(now ? "অটো-কারেক্ট চালু" : "অটো-কারেক্ট বন্ধ");
-                sugTyped = "\u0000";
-                refreshSuggestions();
-                swapTopBar();
+                openVoice();
             }
         });
-        bar.addView(auto);
+        bar.addView(mic);
+
+        if (slots) {
+            bar.post(new Runnable() {
+                @Override
+                public void run() {
+                    refreshSuggestions();
+                }
+            });
+        }
         return bar;
     }
 
-    private void applySuggestion(String s) {
+    private View menuButton() {
+        FrameLayout f = new FrameLayout(this);
+        f.setClickable(true);
+        f.setBackground(softBg(menuOpen ? 40 : 0, 12));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(42), dp(38));
+        lp.setMargins(dp(4), dp(4), dp(2), dp(4));
+        f.setLayoutParams(lp);
+        GridGlyph g = new GridGlyph(this, menuOpen ? Color.parseColor(C_ACCENT) : cTxt);
+        f.addView(g, new FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER));
+        f.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                keyFeedback(v, "<TAP>");
+                menuOpen = !menuOpen;
+                menuCtx = menuOpen ? beforeText() : "";
+                swapTopBar();
+                if (!menuOpen) {
+                    refreshSuggestions();
+                }
+            }
+        });
+        return f;
+    }
+
+    private View divider() {
+        View d = new View(this);
+        d.setBackgroundColor(tint(60));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(1), dp(22));
+        d.setLayoutParams(lp);
+        return d;
+    }
+
+    private View makeSlot(final int i) {
+        TextView t = new TextView(this);
+        t.setSingleLine(true);
+        t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        t.setGravity(Gravity.CENTER);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        t.setPadding(dp(4), 0, dp(4), 0);
+        t.setTextColor(cTxt);
+        if (imgOn) {
+            t.setShadowLayer(4f, 0f, 1.5f, Color.argb(200, 0, 0, 0));
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            t.setAutoSizeTextTypeUniformWithConfiguration(11, 16, 1, TypedValue.COMPLEX_UNIT_SP);
+        }
+        if (i == 1) {
+            t.setTypeface(null, android.graphics.Typeface.BOLD);
+            t.setBackground(softBg(30, 12));
+        } else {
+            t.setBackground(softBg(0, 12));
+        }
+        t.setText(i < sugs.length ? sugs[i] : "");
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(36), 1f);
+        lp.setMargins(dp(3), 0, dp(3), 0);
+        t.setLayoutParams(lp);
+        t.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                keyFeedback(v, "<TAP>");
+                applySuggestion(i);
+            }
+        });
+        slotViews[i] = t;
+        return t;
+    }
+
+    private void addTray(LinearLayout bar, boolean withClose) {
+        bar.addView(trayItem("\uD83D\uDCCB  ক্লিপবোর্ড", 1f, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                menuOpen = false;
+                openClip();
+            }
+        }));
+        bar.addView(trayItem("A\u6587  ট্রান্সলেট", 1f, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                menuOpen = false;
+                openTranslit();
+            }
+        }));
+        if (withClose) {
+            bar.addView(trayItem("\u2715", 0.45f, new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    menuOpen = false;
+                    swapTopBar();
+                    refreshSuggestions();
+                }
+            }));
+        }
+    }
+
+    private View trayItem(String label, float weight, View.OnClickListener click) {
+        TextView t = new TextView(this);
+        t.setText(label);
+        t.setSingleLine(true);
+        t.setGravity(Gravity.CENTER);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        t.setTextColor(cTxt);
+        t.setBackground(softBg(28, 12));
+        if (imgOn) {
+            t.setShadowLayer(4f, 0f, 1.5f, Color.argb(200, 0, 0, 0));
+        }
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(36), weight);
+        lp.setMargins(dp(3), 0, dp(3), 0);
+        t.setLayoutParams(lp);
+        t.setOnClickListener(click);
+        return t;
+    }
+
+    private void updateSlots(boolean animate) {
+        for (int i = 0; i < 3; i++) {
+            TextView t = slotViews[i];
+            if (t == null) {
+                continue;
+            }
+            String s = i < sugs.length ? sugs[i] : "";
+            if (!s.contentEquals(t.getText())) {
+                t.setText(s);
+                if (animate) {
+                    t.setAlpha(0.4f);
+                    t.animate().alpha(1f).setDuration(140).start();
+                }
+            }
+        }
+    }
+
+    // টাইপ করা বা কার্সর নড়ার পরপর সাজেশন নতুন করে ঠিক করে (বার সবসময় ৩টি অপশন দেখায়)
+    private void refreshSuggestions() {
+        if (swiping || !textMode()) {
+            return;
+        }
         InputConnection ic = getCurrentInputConnection();
         if (ic == null) {
+            return;
+        }
+        try {
+            if (menuOpen && !beforeText().equals(menuCtx)) {
+                menuOpen = false;
+                swapTopBar();
+            }
+            CharSequence after = ic.getTextAfterCursor(1, 0);
+            boolean mid = after != null && after.length() > 0 && Character.isLetter(after.charAt(0));
+            String typed = mid ? "" : wordBeforeCursor(ic);
+            String[] ns = typed.length() > 0 ? buildTyped(typed) : buildNext(ic);
+            if (!java.util.Arrays.equals(ns, sugs) || !typed.equals(sugTyped)) {
+                sugs = ns;
+                sugTyped = typed;
+                updateSlots(true);
+            }
+        } catch (Throwable e) {
+        }
+    }
+
+    private String pick(String[] a, int i) {
+        return i < a.length ? a[i] : "";
+    }
+
+    // টাইপ করা শব্দ থাকলে: [যা টাইপ করেছেন | সেরা সাজেশন (হাইলাইট) | আরেকটি]
+    private String[] buildTyped(String typed) {
+        boolean bn = (mode == BN);
+        String[][] c = WordList.candidates(typed, bn, autoCorrectOn());
+        String[] strong = c[0];
+        String[] weak = c[1];
+        boolean known = WordList.isKnown(typed, bn);
+        String left;
+        String center;
+        String right;
+        if (known) {
+            String[] all = new String[strong.length + weak.length];
+            System.arraycopy(strong, 0, all, 0, strong.length);
+            System.arraycopy(weak, 0, all, strong.length, weak.length);
+            center = typed;
+            left = pick(all, 0);
+            right = pick(all, 1);
+        } else if (strong.length > 0) {
+            center = strong[0];
+            left = typed;
+            right = strong.length > 1 ? strong[1] : pick(weak, 0);
+        } else {
+            center = typed;
+            left = pick(weak, 0);
+            right = pick(weak, 1);
+        }
+        return new String[]{left, center, right};
+    }
+
+    // স্পেসের পর বা নতুন বাক্যে: পরের শব্দের অনুমান
+    private String[] buildNext(InputConnection ic) {
+        CharSequence b = ic.getTextBeforeCursor(60, 0);
+        String t = b == null ? "" : b.toString();
+        int end = t.length();
+        while (end > 0 && Character.isWhitespace(t.charAt(end - 1))) {
+            end--;
+        }
+        boolean start = end == 0 || (t.length() > 0 && t.charAt(t.length() - 1) == '\n')
+                || ".?!\u0964".indexOf(t.charAt(end - 1)) >= 0;
+        String prev = "";
+        if (!start) {
+            int i = end;
+            while (i > 0) {
+                char c = t.charAt(i - 1);
+                int ty = Character.getType(c);
+                boolean ok = Character.isLetter(c) || c == '\''
+                        || ty == Character.NON_SPACING_MARK || ty == Character.COMBINING_SPACING_MARK;
+                if (!ok) {
+                    break;
+                }
+                i--;
+            }
+            prev = t.substring(i, end);
+        }
+        String[] r = WordList.next(prev, mode == BN, start);
+        return new String[]{r[1], r[0], r[2]};
+    }
+
+    private String[] defaultSugs() {
+        String[] r = WordList.next("", mode == BN, true);
+        return new String[]{r[1], r[0], r[2]};
+    }
+
+    private void applySuggestion(int i) {
+        InputConnection ic = getCurrentInputConnection();
+        if (ic == null || i >= sugs.length) {
+            return;
+        }
+        String s = sugs[i];
+        if (s == null || s.length() == 0) {
             return;
         }
         String typed = sugTyped;
@@ -2210,9 +2460,7 @@ public class BanglaIME extends InputMethodService {
         ic.endBatchEdit();
         lastOrig = null;
         lastFixed = null;
-        sugs = new String[0];
-        sugTyped = "";
-        swapTopBar();
+        refreshSuggestions();
     }
 
     // স্পেস বা চিহ্ন বসানোর ঠিক আগে: নিশ্চিত ভুল বানান হলে ঠিক করে দেয়
@@ -2269,12 +2517,13 @@ public class BanglaIME extends InputMethodService {
 
     // স্পেসবারে বামে-ডানে টানলে কার্সার নড়ে; শুধু টিপলে স্পেস
     private void attachSpaceSwipe(View f) {
-        final float step = dp(14);
-        final float startDist = dp(12);
+        final float step = dp(11);
+        final float startDist = dp(10);
         f.setOnTouchListener(new View.OnTouchListener() {
             private float downX;
             private float anchorX;
             private boolean dragging;
+            private TextView lab;
 
             @Override
             public boolean onTouch(View v, MotionEvent ev) {
@@ -2283,6 +2532,11 @@ public class BanglaIME extends InputMethodService {
                     downX = ev.getX();
                     anchorX = downX;
                     dragging = false;
+                    lab = null;
+                    if (v instanceof FrameLayout && ((FrameLayout) v).getChildCount() > 0
+                            && ((FrameLayout) v).getChildAt(0) instanceof TextView) {
+                        lab = (TextView) ((FrameLayout) v).getChildAt(0);
+                    }
                     v.setPressed(true);
                     if (v.getParent() != null) {
                         v.getParent().requestDisallowInterceptTouchEvent(true);
@@ -2293,7 +2547,11 @@ public class BanglaIME extends InputMethodService {
                     float x = ev.getX();
                     if (!dragging && Math.abs(x - downX) > startDist) {
                         dragging = true;
+                        swiping = true;
                         anchorX = x;
+                        if (lab != null) {
+                            lab.setText("\u25C0   \u25B6");
+                        }
                     }
                     if (dragging) {
                         while (x - anchorX >= step) {
@@ -2307,16 +2565,20 @@ public class BanglaIME extends InputMethodService {
                     }
                     return true;
                 }
-                if (a == MotionEvent.ACTION_UP) {
+                if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
                     v.setPressed(false);
-                    if (!dragging) {
+                    boolean wasDrag = dragging;
+                    dragging = false;
+                    if (wasDrag) {
+                        swiping = false;
+                        if (lab != null) {
+                            lab.setText(labelOf("<SPACE>"));
+                        }
+                        refreshSuggestions();
+                    } else if (a == MotionEvent.ACTION_UP) {
                         keyFeedback(v, "<SPACE>");
                         handleKey("<SPACE>");
                     }
-                    return true;
-                }
-                if (a == MotionEvent.ACTION_CANCEL) {
-                    v.setPressed(false);
                     return true;
                 }
                 return false;
@@ -2330,6 +2592,37 @@ public class BanglaIME extends InputMethodService {
         if (getSharedPreferences("desh_settings", MODE_PRIVATE).getBoolean("vibrate", true)) {
             v.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP,
                     android.view.HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+        }
+    }
+
+    /** মেনু আইকন: ২×২ গোল-কোণা বর্গ */
+    private static class GridGlyph extends View {
+        private final android.graphics.Paint p =
+                new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.RectF r = new android.graphics.RectF();
+        private final int color;
+
+        GridGlyph(Context c, int color) {
+            super(c);
+            this.color = color;
+        }
+
+        @Override
+        protected void onDraw(android.graphics.Canvas cv) {
+            float s = Math.min(getWidth(), getHeight());
+            float g = s * 0.14f;
+            float q = (s - g) / 2f;
+            p.setColor(color);
+            p.setStyle(android.graphics.Paint.Style.STROKE);
+            p.setStrokeWidth(s * 0.1f);
+            for (int a = 0; a < 2; a++) {
+                for (int b = 0; b < 2; b++) {
+                    float l = b * (q + g);
+                    float t = a * (q + g);
+                    r.set(l + s * 0.05f, t + s * 0.05f, l + q - s * 0.05f, t + q - s * 0.05f);
+                    cv.drawRoundRect(r, s * 0.12f, s * 0.12f, p);
+                }
+            }
         }
     }
 
