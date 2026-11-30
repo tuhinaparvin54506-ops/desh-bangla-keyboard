@@ -116,11 +116,22 @@ public final class OnlineTranslit {
     }
 
     private static String callGeminiBanglish(String apiKey, String banglaText) {
+        String[] models = {"gemini-2.5-flash", "gemini-2.0-flash"};
+        for (String model : models) {
+            String res = requestGeminiModel(apiKey, model, banglaText);
+            if (res != null && res.trim().length() > 0) {
+                return res.trim();
+            }
+        }
+        return null;
+    }
+
+    private static String requestGeminiModel(String apiKey, String model, String banglaText) {
         HttpURLConnection con = null;
         try {
             String q = banglaText.length() > 1500 ? banglaText.substring(0, 1500) : banglaText;
-            String endpoint = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key="
-                    + URLEncoder.encode(apiKey, "UTF-8");
+            String endpoint = "https://generativelanguage.googleapis.com/v1beta/models/"
+                    + model + ":generateContent?key=" + URLEncoder.encode(apiKey, "UTF-8");
             URL url = new URL(endpoint);
             con = (HttpURLConnection) url.openConnection();
             con.setRequestMethod("POST");
@@ -129,10 +140,11 @@ public final class OnlineTranslit {
             con.setDoOutput(true);
             con.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
 
-            String prompt = "Convert the following Bengali text into natural, accurate Banglish "
-                    + "(Bengali written in English/Latin letters as commonly used in everyday chat, e.g., 'ki korcho', "
-                    + "'ami bhalo achi'). Return ONLY the Banglish text with no quotes or explanation:\n"
-                    + q;
+            String prompt = "You are a Banglish spelling and transliteration expert. "
+                    + "Convert the Bengali text below into natural, clean, everyday Banglish "
+                    + "(Bengali written in English/Latin letters, e.g., 'ki korcho', 'ami bhalo achi', "
+                    + "'tumi kothay jachcho'). Keep spelling consistent and natural. "
+                    + "Return ONLY the Banglish output with no extra notes or quotes:\n" + q;
 
             JSONObject part = new JSONObject().put("text", prompt);
             JSONObject content = new JSONObject().put("parts", new JSONArray().put(part));
