@@ -80,6 +80,14 @@ public class BanglaIME extends InputMethodService {
     private TextView trPreview;
     private String trVoiceText = "";
     private int trPrevMode = EN;
+
+    // অনলাইন Banglish অনুবাদ (ইন্টারনেট ছাড়া চলে না)
+    private static final String NET_MSG = "এই ফিচার ব্যবহার করতে ইন্টারনেট সংযোগ প্রয়োজন।";
+    private int convSeq = 0;
+
+    private interface Done {
+        void ok(String banglish);
+    }
     private boolean keepOn = false;
     private int failCount = 0;
     private long lastHeardAt = 0;
@@ -840,6 +848,9 @@ public class BanglaIME extends InputMethodService {
         } else if (trVoiceText.length() > 0) {
             trPreview.setText(trVoiceText);
             trPreview.setTextColor(cTxt);
+        } else if (!OnlineTranslit.hasInternet(this)) {
+            trPreview.setText(NET_MSG);
+            trPreview.setTextColor(Color.parseColor("#FF8A80"));
         } else {
             trPreview.setText("Speak টিপে বাংলা বলুন, Banglish লেখা হবে।");
             trPreview.setTextColor(Color.parseColor(C_HINT));
@@ -847,6 +858,10 @@ public class BanglaIME extends InputMethodService {
     }
 
     private void openTranslit() {
+        if (!OnlineTranslit.hasInternet(this)) {
+            netMissing();
+            return;
+        }
         trOn = true;
         bnBuf.setLength(0);
         trVoiceText = "";
@@ -881,14 +896,96 @@ public class BanglaIME extends InputMethodService {
         render();
     }
 
+    // ---------- ইন্টারনেট দিয়ে Banglish অনুবাদ ----------
+
+    private void netMissing() {
+        toast(NET_MSG);
+        if (trPreview != null) {
+            trPreview.setText(NET_MSG);
+            trPreview.setTextColor(Color.parseColor("#FF8A80"));
+        }
+    }
+
+    private void banglishOnline(final String bn, final Done done) {
+        if (!OnlineTranslit.hasInternet(this)) {
+            netMissing();
+            return;
+        }
+        OnlineTranslit.romanize(bn, new OnlineTranslit.Callback() {
+            @Override
+            public void onResult(String online) {
+                if (online == null || online.trim().length() == 0) {
+                    done.ok(toBanglish(bn));
+                } else {
+                    done.ok(mergeBanglish(bn, online));
+                }
+            }
+
+            @Override
+            public void onError() {
+                toast("ইন্টারনেট সংযোগ নেই বা খুব ধীর। " + NET_MSG);
+            }
+        });
+    }
+
+    // পরিচিত শব্দের বানান নিজস্ব তালিকা থেকে নেয়, বাকিটা ইন্টারনেটের উত্তর থেকে
+    private String mergeBanglish(String bn, String online) {
+        String[] bw = bn.trim().split("\\s+");
+        String[] ow = online.trim().split("\\s+");
+        if (bw.length != ow.length) {
+            return online;
+        }
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < bw.length; i++) {
+            String c = COMMON.get(bw[i]);
+            if (sb.length() > 0) {
+                sb.append(' ');
+            }
+            sb.append(c != null ? c : ow[i]);
+        }
+        return sb.toString();
+    }
+
+    // টাইপ করা বাংলা অক্ষর কম্পোজ করে দেখায়, তারপর ইন্টারনেটের উত্তর এলে Banglish বসায়
+    private void refreshComposing() {
+        InputConnection ic = getCurrentInputConnection();
+        if (ic == null) {
+            return;
+        }
+        if (bnBuf.length() == 0) {
+            convSeq++;
+            ic.setComposingText("", 1);
+            ic.finishComposingText();
+            return;
+        }
+        final String snap = bnBuf.toString();
+        final int my = ++convSeq;
+        ic.setComposingText(snap, 1);
+        banglishOnline(snap, new Done() {
+            @Override
+            public void ok(String r) {
+                if (my == convSeq && bnBuf.toString().equals(snap)) {
+                    InputConnection c2 = getCurrentInputConnection();
+                    if (c2 != null) {
+                        c2.setComposingText(r, 1);
+                    }
+                }
+            }
+        });
+    }
+
     // true = কী এখানেই সামলানো হয়েছে, false = সাধারণ নিয়মে চলবে
     private boolean handleTranslit(InputConnection ic, String key) {
         if (key.length() == 1) {
             char c = key.charAt(0);
             if (c >= '\u0980' && c <= '\u09FF' && c != '\u0964') {
+                if (!OnlineTranslit.hasInternet(this)) {
+                    netMissing();
+                    return true;
+                }
                 trVoiceText = "";
                 bnBuf.append(c);
-                ic.setComposingText(toBanglish(bnBuf.toString()), 1);
+                refreshComposing();
                 updatePreview();
                 return true;
             }
@@ -896,12 +993,7 @@ public class BanglaIME extends InputMethodService {
         if (key.equals("<DEL>")) {
             if (bnBuf.length() > 0) {
                 bnBuf.setLength(bnBuf.length() - 1);
-                if (bnBuf.length() == 0) {
-                    ic.setComposingText("", 1);
-                    ic.finishComposingText();
-                } else {
-                    ic.setComposingText(toBanglish(bnBuf.toString()), 1);
-                }
+                refreshComposing();
                 updatePreview();
                 return true;
             }
@@ -1607,6 +1699,10 @@ public class BanglaIME extends InputMethodService {
     }
 
     private void openVoice() {
+        if (voiceLang == VL_BANGLISH && !OnlineTranslit.hasInternet(this)) {
+            netMissing();
+            return;
+        }
         if (!voiceReady()) {
             return;
         }
@@ -1640,6 +1736,10 @@ public class BanglaIME extends InputMethodService {
         if (l == voiceLang) {
             return;
         }
+        if (l == VL_BANGLISH && !OnlineTranslit.hasInternet(this)) {
+            netMissing();
+            return;
+        }
         voiceLang = l;
         if (listening) {
             if (recognizer != null) {
@@ -1665,6 +1765,10 @@ public class BanglaIME extends InputMethodService {
     private void toggleContinuous(int lang) {
         if (listening || keepOn) {
             stopContinuous();
+            return;
+        }
+        if ((trOn || lang == VL_BANGLISH) && !OnlineTranslit.hasInternet(this)) {
+            netMissing();
             return;
         }
         if (!voiceReady()) {
@@ -1816,12 +1920,27 @@ public class BanglaIME extends InputMethodService {
                                     ic.finishComposingText();
                                     bnBuf.setLength(0);
                                 }
-                                ic.commitText(capFirst(toBanglish(text)) + " ", 1);
                             }
+                            banglishOnline(text, new Done() {
+                                @Override
+                                public void ok(String r) {
+                                    InputConnection c2 = getCurrentInputConnection();
+                                    if (c2 != null) {
+                                        c2.commitText(capFirst(r) + " ", 1);
+                                    }
+                                }
+                            });
+                        } else if (voiceLang == VL_BANGLISH) {
+                            banglishOnline(text, new Done() {
+                                @Override
+                                public void ok(String r) {
+                                    InputConnection c2 = getCurrentInputConnection();
+                                    if (c2 != null) {
+                                        c2.commitText(r + " ", 1);
+                                    }
+                                }
+                            });
                         } else {
-                            if (voiceLang == VL_BANGLISH) {
-                                text = toBanglish(text);
-                            }
                             if (ic != null) {
                                 ic.commitText(text + " ", 1);
                             }
@@ -2626,68 +2745,4 @@ public class BanglaIME extends InputMethodService {
         private final int color;
 
         GridGlyph(Context c, int color) {
-            super(c);
-            this.color = color;
-        }
-
-        @Override
-        protected void onDraw(android.graphics.Canvas cv) {
-            float s = Math.min(getWidth(), getHeight());
-            float g = s * 0.14f;
-            float q = (s - g) / 2f;
-            p.setColor(color);
-            p.setStyle(android.graphics.Paint.Style.STROKE);
-            p.setStrokeWidth(s * 0.1f);
-            for (int a = 0; a < 2; a++) {
-                for (int b = 0; b < 2; b++) {
-                    float l = b * (q + g);
-                    float t = a * (q + g);
-                    r.set(l + s * 0.05f, t + s * 0.05f, l + q - s * 0.05f, t + q - s * 0.05f);
-                    cv.drawRoundRect(r, s * 0.12f, s * 0.12f, p);
-                }
-            }
-        }
-    }
-
-    // ---------- সেটিংস: কিবোর্ডের উচ্চতা, শব্দ ও ভাইব্রেশন (SetupActivity থেকে সেভ হয়) ----------
-
-    // 0 = ছোট, 1 = মাঝারি (আগের মতো), 2 = বড়
-    private float heightScale() {
-        int h = getSharedPreferences("desh_settings", MODE_PRIVATE).getInt("height", 1);
-        if (h == 0) {
-            return 0.85f;
-        }
-        if (h == 2) {
-            return 1.15f;
-        }
-        return 1f;
-    }
-
-    private void keyFeedback(View v, String key) {
-        android.content.SharedPreferences sp = getSharedPreferences("desh_settings", MODE_PRIVATE);
-        if (sp.getBoolean("vibrate", true)) {
-            v.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP,
-                    android.view.HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
-        }
-        if (sp.getBoolean("sound", false)) {
-            AudioManager am = (AudioManager) getSystemService(AUDIO_SERVICE);
-            if (am != null) {
-                int fx = AudioManager.FX_KEYPRESS_STANDARD;
-                if (key.equals("<SPACE>")) {
-                    fx = AudioManager.FX_KEYPRESS_SPACEBAR;
-                } else if (key.equals("<DEL>")) {
-                    fx = AudioManager.FX_KEYPRESS_DELETE;
-                } else if (key.equals("<ENTER>")) {
-                    fx = AudioManager.FX_KEYPRESS_RETURN;
-                }
-                am.playSoundEffect(fx);
-            }
-        }
-    }
-
-    private int dp(int v) {
-        return (int) TypedValue.applyDimension(
-                TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics());
-    }
-            }
      
