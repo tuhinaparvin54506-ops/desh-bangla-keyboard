@@ -1,23 +1,31 @@
 package com.deshbangla.keyboard;
 
 import android.Manifest;
+import android.content.ClipData;
+import android.content.ClipDescription;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
 import android.inputmethodservice.InputMethodService;
 import android.media.AudioManager;
+import android.os.Build;
 import android.os.Bundle;
 import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
+import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewGroup;
+import android.view.ViewParent;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
 import android.widget.FrameLayout;
@@ -27,6 +35,9 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -89,6 +100,7 @@ public class BanglaIME extends InputMethodService {
     private interface Done {
         void ok(String banglish);
     }
+
     private boolean keepOn = false;
     private int failCount = 0;
     private long lastHeardAt = 0;
@@ -97,13 +109,27 @@ public class BanglaIME extends InputMethodService {
     private AudioManager audio;
     private boolean mutedMusic = false;
     private boolean mutedSystem = false;
+
     // মাইকের ওঠানামা (রিং) এর জন্য
     private View pulseView;
     private GradientDrawable pulseRing;
     private float pulseLevel = 0f;
-    // ক্লিপবোর্ড হিস্ট্রি
+
+    // ক্লিপবোর্ড হিস্ট্রি ও পিন
     private boolean clipOpen = false;
+    private boolean clipPinnedOnly = false;
     private ClipboardManager.OnPrimaryClipChangedListener clipListener;
+
+    private static class ClipEntry {
+        final String text;
+        final boolean pinned;
+
+        ClipEntry(String text, boolean pinned) {
+            this.text = text;
+            this.pinned = pinned;
+        }
+    }
+
     // স্মার্ট সাজেশন / অটো-কারেক্ট
     private String[] sugs = new String[0];
     private String sugTyped = "";
@@ -139,7 +165,6 @@ public class BanglaIME extends InputMethodService {
         {"<PAGE>", "*", "\"", "'", ":", ";", "!", "?", "\u09F3", "<DEL>"}
     };
 
-
     private static final String[][] SYM2_ROWS = {
         {"~", "`", "|", "\u2022", "\u221A", "\u03C0", "\u00F7", "\u00D7", "\u00B6", "\u2206"},
         {"\u00A3", "\u00A2", "\u20AC", "\u00A5", "^", "\u00B0", "=", "{", "}", "\\"},
@@ -154,7 +179,6 @@ public class BanglaIME extends InputMethodService {
         {".", "0", "<SPACE>", "<ENTER>"}
     };
 
-    // Emoji data (space separated). Tab 0 = Recent (saved on the phone)
     private static final String[] EMO_TABS = {
         "\uD83D\uDD52", "\uD83D\uDE00", "\uD83D\uDC4D", "\uD83D\uDC36", "\uD83C\uDF4E",
         "\u26BD", "\uD83D\uDE97", "\u2764", "\uD83C\uDFF3"
@@ -195,6 +219,9 @@ public class BanglaIME extends InputMethodService {
                     @Override
                     public void onPrimaryClipChanged() {
                         captureClip();
+                        if (clipOpen) {
+                            render();
+                        }
                     }
                 };
                 cm.addPrimaryClipChangedListener(clipListener);
@@ -222,6 +249,7 @@ public class BanglaIME extends InputMethodService {
         capsLock = false;
         voiceBar = false;
         clipOpen = false;
+        clipPinnedOnly = false;
         sugs = new String[0];
         sugTyped = "";
         lastOrig = null;
@@ -269,6 +297,9 @@ public class BanglaIME extends InputMethodService {
     }
 
     private void render() {
+        if (root == null) {
+            return;
+        }
         if (clipOpen) {
             root.removeAllViews();
             root.addView(clipPanel());
@@ -346,7 +377,6 @@ public class BanglaIME extends InputMethodService {
         bar.addView(mic);
         return bar;
     }
-
 
     // ---------- Emoji panel ----------
 
@@ -558,7 +588,7 @@ public class BanglaIME extends InputMethodService {
         return box;
     }
 
-    // ---------- Banglish typing bar (type Bangla, get English letters) ----------
+    // ---------- Banglish typing bar ----------
 
     private View makeLogo() {
         TextView logo = new TextView(this);
@@ -598,74 +628,6 @@ public class BanglaIME extends InputMethodService {
         tv.setLayoutParams(lp);
         return tv;
     }
-
-    private View translitTop() {
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setLayoutParams(new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setLayoutParams(new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(44)));
-
-        row.addView(trPill("বাংলা", false));
-        row.addView(trPill("\u21C4", false));
-        row.addView(trPill("Banglish", true));
-
-        View sp = new View(this);
-        sp.setLayoutParams(new LinearLayout.LayoutParams(
-                0, LinearLayout.LayoutParams.MATCH_PARENT, 1f));
-        row.addView(sp);
-
-        ImageButton mic = makeMic();
-        mic.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                toggleContinuous(VL_BN);
-            }
-        });
-        row.addView(mic);
-
-        TextView close = new TextView(this);
-        close.setText("\u2715");
-        close.setTextColor(cTxt);
-        close.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-        close.setGravity(Gravity.CENTER);
-        GradientDrawable circle = new GradientDrawable();
-        circle.setShape(GradientDrawable.OVAL);
-        circle.setColor(kc(C_KEY));
-        close.setBackground(circle);
-        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(dp(40), dp(40));
-        cp.setMargins(dp(2), dp(3), dp(6), dp(3));
-        close.setLayoutParams(cp);
-        close.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                closeTranslit();
-            }
-        });
-        row.addView(close);
-        box.addView(row);
-
-        trPreview = new TextView(this);
-        trPreview.setGravity(Gravity.CENTER_VERTICAL);
-        trPreview.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        trPreview.setSingleLine(true);
-        trPreview.setPadding(dp(14), 0, dp(14), 0);
-        trPreview.setBackground(pill(C_SPECIAL, 17));
-        LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(34));
-        pp.setMargins(dp(4), 0, dp(4), dp(3));
-        trPreview.setLayoutParams(pp);
-        updatePreview();
-        box.addView(trPreview);
-        return box;
-    }
-
-    // ---------- Translate-style panel (Bangla -> Banglish), same look as the reference ----------
 
     private GradientDrawable circleBg(String color) {
         GradientDrawable g = new GradientDrawable();
@@ -709,14 +671,12 @@ public class BanglaIME extends InputMethodService {
         box.setLayoutParams(new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
-        // সারি ১: বাংলা  ⇄  Banglish ........ ✕
         LinearLayout row1 = new LinearLayout(this);
         row1.setOrientation(LinearLayout.HORIZONTAL);
         row1.setGravity(Gravity.CENTER_VERTICAL);
         row1.setLayoutParams(new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(46)));
 
-        // বাংলা ⇄ Banglish ঠিক মাঝখানে আনার জন্য: ডানের ✕ বাটনের সমান ফাঁকা জায়গা বাঁ দিকেও রাখা হলো
         View balance = new View(this);
         balance.setLayoutParams(new LinearLayout.LayoutParams(
                 dp(48), LinearLayout.LayoutParams.MATCH_PARENT));
@@ -766,7 +726,6 @@ public class BanglaIME extends InputMethodService {
         row1.addView(close);
         box.addView(row1);
 
-        // সারি ২: বড় গোল কোণার বক্স
         trPreview = new TextView(this);
         trPreview.setGravity(Gravity.CENTER_VERTICAL);
         trPreview.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
@@ -784,7 +743,6 @@ public class BanglaIME extends InputMethodService {
         updatePreview();
         box.addView(trPreview);
 
-        // সারি ৩: চার-ঘরের আইকন ........ Speak 🎤
         LinearLayout row3 = new LinearLayout(this);
         row3.setOrientation(LinearLayout.HORIZONTAL);
         row3.setGravity(Gravity.CENTER_VERTICAL);
@@ -811,7 +769,7 @@ public class BanglaIME extends InputMethodService {
         sl.setText("Speak");
         sl.setTextColor(cTxt);
         sl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-        sl.setTypeface(null, android.graphics.Typeface.BOLD);
+        sl.setTypeface(null, Typeface.BOLD);
         speak.addView(sl);
 
         ImageView mi = new ImageView(this);
@@ -866,7 +824,6 @@ public class BanglaIME extends InputMethodService {
         trOn = true;
         bnBuf.setLength(0);
         trVoiceText = "";
-        // কীবোর্ড সবসময় ইংরেজি থাকবে, বাংলা লেআউটে যাবে না
         if (mode == BN) {
             mode = EN;
             shift = false;
@@ -924,7 +881,6 @@ public class BanglaIME extends InputMethodService {
 
             @Override
             public void onError() {
-                // অনলাইন উত্তর না এলে অফলাইন নিয়মে বদলে বসিয়ে দেয়, যাতে লেখা হারিয়ে না যায়
                 done.ok(toBanglish(bn));
                 long now = System.currentTimeMillis();
                 if (now - lastNetToast > 8000) {
@@ -935,7 +891,6 @@ public class BanglaIME extends InputMethodService {
         });
     }
 
-    // টাইপ করা বাংলা অক্ষর কম্পোজ করে দেখায়, তারপর ইন্টারনেটের উত্তর এলে Banglish বসায়
     private void refreshComposing() {
         InputConnection ic = getCurrentInputConnection();
         if (ic == null) {
@@ -963,7 +918,6 @@ public class BanglaIME extends InputMethodService {
         });
     }
 
-    // true = কী এখানেই সামলানো হয়েছে, false = সাধারণ নিয়মে চলবে
     private boolean handleTranslit(InputConnection ic, String key) {
         if (key.length() == 1) {
             char c = key.charAt(0);
@@ -1347,6 +1301,10 @@ public class BanglaIME extends InputMethodService {
         Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
     }
 
+    private void shortToast(String msg) {
+        Toast.makeText(this, msg, Toast.LENGTH_SHORT).show();
+    }
+
     private void muteBeep() {
         audio = (AudioManager) getSystemService(AUDIO_SERVICE);
         try {
@@ -1385,17 +1343,17 @@ public class BanglaIME extends InputMethodService {
         }
     }
 
-    // ---------- Mic pulse + Clipboard (নতুন যোগ) ----------
+    // ---------- Mic pulse + আধুনিক Clipboard ----------
 
     private void applyPulse(float lvl) {
         if (pulseView == null) {
             return;
         }
         try {
-            android.view.ViewParent par = pulseView.getParent();
+            ViewParent par = pulseView.getParent();
             for (int i = 0; i < 3 && par != null; i++) {
-                if (par instanceof android.view.ViewGroup) {
-                    ((android.view.ViewGroup) par).setClipChildren(false);
+                if (par instanceof ViewGroup) {
+                    ((ViewGroup) par).setClipChildren(false);
                 }
                 par = par.getParent();
             }
@@ -1423,12 +1381,14 @@ public class BanglaIME extends InputMethodService {
         if (resId != 0) {
             ImageView iv = new ImageView(this);
             iv.setImageResource(resId);
+            iv.setColorFilter(cTxt);
             iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
             iv.setPadding(dp(8), dp(7), dp(8), dp(7));
             clip = iv;
         } else {
             TextView tv = new TextView(this);
             tv.setText("\uD83D\uDCCB");
+            tv.setTextColor(cTxt);
             tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
             tv.setGravity(Gravity.CENTER);
             clip = tv;
@@ -1446,34 +1406,16 @@ public class BanglaIME extends InputMethodService {
         return clip;
     }
 
-    private void pasteClipboard() {
-        try {
-            ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-            InputConnection ic = getCurrentInputConnection();
-            if (cm != null && ic != null && cm.hasPrimaryClip()
-                    && cm.getPrimaryClip() != null && cm.getPrimaryClip().getItemCount() > 0) {
-                CharSequence t = cm.getPrimaryClip().getItemAt(0).coerceToText(this);
-                if (t != null && t.length() > 0) {
-                    ic.commitText(t, 1);
-                    return;
-                }
-            }
-            toast("ক্লিপবোর্ডে কিছু কপি করা নেই।");
-        } catch (Throwable e) {
-            toast("ক্লিপবোর্ড পাওয়া যায়নি।");
-        }
-    }
-
-    // ---------- Clipboard history (নতুন যোগ) ----------
-
     private void openClip() {
         clipOpen = true;
+        clipPinnedOnly = false;
         captureClip();
         render();
     }
 
     private void closeClip() {
         clipOpen = false;
+        clipPinnedOnly = false;
         render();
     }
 
@@ -1483,12 +1425,12 @@ public class BanglaIME extends InputMethodService {
             if (cm == null || !cm.hasPrimaryClip()) {
                 return;
             }
-            android.content.ClipData cd = cm.getPrimaryClip();
+            ClipData cd = cm.getPrimaryClip();
             if (cd == null || cd.getItemCount() == 0) {
                 return;
             }
-            android.content.ClipDescription desc = cm.getPrimaryClipDescription();
-            if (android.os.Build.VERSION.SDK_INT >= 26 && desc != null && desc.getExtras() != null
+            ClipDescription desc = cm.getPrimaryClipDescription();
+            if (Build.VERSION.SDK_INT >= 26 && desc != null && desc.getExtras() != null
                     && desc.getExtras().getBoolean("android.content.extra.IS_SENSITIVE", false)) {
                 return;
             }
@@ -1505,39 +1447,182 @@ public class BanglaIME extends InputMethodService {
         }
     }
 
-    private ArrayList<String> loadClipHistory() {
-        ArrayList<String> out = new ArrayList<String>();
+    private ArrayList<ClipEntry> loadClipEntries() {
+        ArrayList<ClipEntry> out = new ArrayList<ClipEntry>();
         try {
-            String raw = getSharedPreferences("deshclip", MODE_PRIVATE).getString("items", "[]");
-            org.json.JSONArray a = new org.json.JSONArray(raw);
-            for (int i = 0; i < a.length(); i++) {
-                out.add(a.getString(i));
+            String raw = getSharedPreferences("deshclip", MODE_PRIVATE).getString("entries", "");
+            if (raw.length() > 0) {
+                JSONArray arr = new JSONArray(raw);
+                for (int i = 0; i < arr.length(); i++) {
+                    JSONObject obj = arr.getJSONObject(i);
+                    String txt = obj.optString("text", "");
+                    boolean pin = obj.optBoolean("pinned", false);
+                    if (txt.trim().length() > 0) {
+                        out.add(new ClipEntry(txt, pin));
+                    }
+                }
+                return out;
+            }
+            // পুরোনো তালিকা থাকলে মাইগ্রেট করা
+            String oldRaw = getSharedPreferences("deshclip", MODE_PRIVATE).getString("items", "[]");
+            JSONArray oldArr = new JSONArray(oldRaw);
+            for (int i = 0; i < oldArr.length(); i++) {
+                String txt = oldArr.getString(i);
+                if (txt != null && txt.trim().length() > 0) {
+                    out.add(new ClipEntry(txt, false));
+                }
+            }
+            if (!out.isEmpty()) {
+                saveClipEntries(out);
             }
         } catch (Throwable e) {
         }
         return out;
     }
 
-    private void saveClipHistory(ArrayList<String> list) {
+    private void saveClipEntries(ArrayList<ClipEntry> list) {
         try {
-            org.json.JSONArray a = new org.json.JSONArray();
+            JSONArray arr = new JSONArray();
             for (int i = 0; i < list.size(); i++) {
-                a.put(list.get(i));
+                ClipEntry e = list.get(i);
+                JSONObject obj = new JSONObject();
+                obj.put("text", e.text);
+                obj.put("pinned", e.pinned);
+                arr.put(obj);
             }
             getSharedPreferences("deshclip", MODE_PRIVATE).edit()
-                    .putString("items", a.toString()).apply();
+                    .putString("entries", arr.toString()).apply();
         } catch (Throwable e) {
         }
     }
 
     private void addClipHistory(String s) {
-        ArrayList<String> l = loadClipHistory();
-        l.remove(s);
-        l.add(0, s);
-        while (l.size() > 30) {
-            l.remove(l.size() - 1);
+        ArrayList<ClipEntry> list = loadClipEntries();
+        boolean wasPinned = false;
+        for (int i = list.size() - 1; i >= 0; i--) {
+            if (list.get(i).text.equals(s)) {
+                wasPinned = wasPinned || list.get(i).pinned;
+                list.remove(i);
+            }
         }
-        saveClipHistory(l);
+        // পিন করা আইটেমগুলোর পর নতুন কপি করা আইটেম বসবে, যাতে পিন করাগুলো ওপরে থাকে
+        int insertAt = 0;
+        if (!wasPinned) {
+            while (insertAt < list.size() && list.get(insertAt).pinned) {
+                insertAt++;
+            }
+        }
+        list.add(insertAt, new ClipEntry(s, wasPinned));
+        while (list.size() > 35) {
+            int lastIdx = list.size() - 1;
+            if (!list.get(lastIdx).pinned) {
+                list.remove(lastIdx);
+            } else {
+                break;
+            }
+        }
+        saveClipEntries(list);
+    }
+
+    private void togglePinClip(String text) {
+        ArrayList<ClipEntry> list = loadClipEntries();
+        int targetIdx = -1;
+        boolean newPin = false;
+        for (int i = 0; i < list.size(); i++) {
+            if (list.get(i).text.equals(text)) {
+                targetIdx = i;
+                newPin = !list.get(i).pinned;
+                break;
+            }
+        }
+        if (targetIdx < 0) {
+            return;
+        }
+        list.remove(targetIdx);
+        if (newPin) {
+            list.add(0, new ClipEntry(text, true));
+            shortToast("পিন করা হয়েছে");
+        } else {
+            int pos = 0;
+            while (pos < list.size() && list.get(pos).pinned) {
+                pos++;
+            }
+            list.add(pos, new ClipEntry(text, false));
+            shortToast("আনপিন করা হয়েছে");
+        }
+        saveClipEntries(list);
+        render();
+    }
+
+    private void deleteClipItem(String text) {
+        ArrayList<ClipEntry> list = loadClipEntries();
+        for (int i = list.size() - 1; i >= 0; i--) {
+            if (list.get(i).text.equals(text)) {
+                list.remove(i);
+                break;
+            }
+        }
+        saveClipEntries(list);
+        render();
+    }
+
+    private void clearUnpinnedClips() {
+        ArrayList<ClipEntry> list = loadClipEntries();
+        ArrayList<ClipEntry> kept = new ArrayList<ClipEntry>();
+        for (int i = 0; i < list.size(); i++) {
+            if (list.get(i).pinned) {
+                kept.add(list.get(i));
+            }
+        }
+        saveClipEntries(kept);
+        shortToast(kept.isEmpty() ? "ক্লিপবোর্ড পরিষ্কার করা হয়েছে" : "পিন ছাড়া সব মুছে ফেলা হয়েছে");
+        render();
+    }
+
+    private void pasteClipText(String text) {
+        InputConnection ic = getCurrentInputConnection();
+        if (ic != null) {
+            ic.commitText(text, 1);
+            shortToast("পেস্ট হয়েছে");
+        }
+        closeClip();
+    }
+
+    private GradientDrawable clipCardBg() {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(kc(C_SPECIAL));
+        g.setCornerRadius(dp(14));
+        g.setStroke(dp(1), tint(35));
+        return g;
+    }
+
+    private View clipFilterChip(String label, final boolean pinnedTab) {
+        boolean active = (clipPinnedOnly == pinnedTab);
+        TextView tv = new TextView(this);
+        tv.setText(label);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        tv.setGravity(Gravity.CENTER);
+        tv.setPadding(dp(10), 0, dp(10), 0);
+        if (active) {
+            tv.setTypeface(null, Typeface.BOLD);
+            tv.setTextColor(Color.parseColor(C_BG));
+            tv.setBackground(pill(C_ACCENT, 14));
+        } else {
+            tv.setTextColor(cTxt);
+            tv.setBackground(softBg(22, 14));
+        }
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, dp(28));
+        lp.setMargins(dp(3), 0, dp(3), 0);
+        tv.setLayoutParams(lp);
+        tv.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                clipPinnedOnly = pinnedTab;
+                render();
+            }
+        });
+        return tv;
     }
 
     private View clipPanel() {
@@ -1546,19 +1631,22 @@ public class BanglaIME extends InputMethodService {
         box.setLayoutParams(new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
+        // হেডার: ← ক্লিপবোর্ড | সব | পিন | সব মুছুন
         LinearLayout head = new LinearLayout(this);
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
         head.setLayoutParams(new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(46)));
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(44)));
 
         TextView back = new TextView(this);
         back.setText("\u2190");
-        back.setTextSize(TypedValue.COMPLEX_UNIT_SP, 24);
+        back.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
         back.setTextColor(cTxt);
         back.setGravity(Gravity.CENTER);
-        back.setLayoutParams(new LinearLayout.LayoutParams(
-                dp(44), LinearLayout.LayoutParams.MATCH_PARENT));
+        back.setBackground(softBg(0, 12));
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(dp(40), dp(36));
+        blp.setMargins(dp(2), 0, dp(4), 0);
+        back.setLayoutParams(blp);
         back.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -1570,29 +1658,34 @@ public class BanglaIME extends InputMethodService {
         TextView title = new TextView(this);
         title.setText("ক্লিপবোর্ড");
         title.setTextColor(cTxt);
-        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-        title.setTypeface(null, android.graphics.Typeface.BOLD);
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        title.setTypeface(null, Typeface.BOLD);
         title.setGravity(Gravity.CENTER_VERTICAL);
-        title.setLayoutParams(new LinearLayout.LayoutParams(
-                0, LinearLayout.LayoutParams.MATCH_PARENT, 1f));
+        title.setSingleLine(true);
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.MATCH_PARENT, 1f);
+        title.setLayoutParams(tlp);
         head.addView(title);
+
+        head.addView(clipFilterChip("সব", false));
+        head.addView(clipFilterChip("\uD83D\uDCCC পিন", true));
 
         TextView clear = new TextView(this);
         clear.setText("সব মুছুন");
-        clear.setTextColor(cTxt);
-        clear.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        clear.setTextColor(Color.parseColor(C_ACCENT));
+        clear.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        clear.setTypeface(null, Typeface.BOLD);
         clear.setGravity(Gravity.CENTER);
-        clear.setBackground(pill(C_SPECIAL, 16));
-        clear.setPadding(dp(14), 0, dp(14), 0);
+        clear.setBackground(softBg(25, 14));
+        clear.setPadding(dp(10), 0, dp(10), 0);
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, dp(32));
-        clp.setMargins(0, 0, dp(6), 0);
+                LinearLayout.LayoutParams.WRAP_CONTENT, dp(28));
+        clp.setMargins(dp(3), 0, dp(4), 0);
         clear.setLayoutParams(clp);
         clear.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                saveClipHistory(new ArrayList<String>());
-                render();
+                clearUnpinnedClips();
             }
         });
         head.addView(clear);
@@ -1604,64 +1697,110 @@ public class BanglaIME extends InputMethodService {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
 
-        ArrayList<String> items = loadClipHistory();
-        if (items.isEmpty()) {
+        ArrayList<ClipEntry> all = loadClipEntries();
+        ArrayList<ClipEntry> shown = new ArrayList<ClipEntry>();
+        for (int i = 0; i < all.size(); i++) {
+            ClipEntry e = all.get(i);
+            if (!clipPinnedOnly || e.pinned) {
+                shown.add(e);
+            }
+        }
+
+        if (shown.isEmpty()) {
             TextView empty = new TextView(this);
-            empty.setText("এখানে কিছু নেই। কোনো লেখা কপি করলে এখানে জমা হবে।");
+            empty.setText(clipPinnedOnly
+                    ? "কোনো পিন করা লেখা নেই। কার্ডের 📌 আইকনে চাপ দিয়ে পিন করুন।"
+                    : "এখানে কিছু নেই। কোনো লেখা কপি করলে এখানে জমা হবে।");
             empty.setTextColor(Color.parseColor(C_HINT));
-            empty.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+            empty.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
             empty.setGravity(Gravity.CENTER);
-            empty.setPadding(dp(16), dp(40), dp(16), dp(16));
+            empty.setPadding(dp(16), dp(42), dp(16), dp(16));
+            if (imgOn) {
+                empty.setShadowLayer(4f, 0f, 1.5f, Color.argb(200, 0, 0, 0));
+            }
             col.addView(empty);
         }
-        for (int i = 0; i < items.size(); i++) {
-            final String item = items.get(i);
+
+        for (int i = 0; i < shown.size(); i++) {
+            final ClipEntry entry = shown.get(i);
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setBackground(pill(C_SPECIAL, 14));
+            row.setBackground(clipCardBg());
             LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
             rp.setMargins(dp(4), dp(3), dp(4), dp(3));
             row.setLayoutParams(rp);
 
-            TextView t = new TextView(this);
-            t.setText(item);
-            t.setTextColor(cTxt);
-            t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-            t.setMaxLines(3);
-            t.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            t.setPadding(dp(12), dp(10), dp(6), dp(10));
-            t.setLayoutParams(new LinearLayout.LayoutParams(
+            // লেখার অংশ (চাপলে পেস্ট হয়)
+            LinearLayout textCol = new LinearLayout(this);
+            textCol.setOrientation(LinearLayout.VERTICAL);
+            textCol.setPadding(dp(12), dp(9), dp(6), dp(9));
+            textCol.setLayoutParams(new LinearLayout.LayoutParams(
                     0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-            t.setOnClickListener(new View.OnClickListener() {
+            textCol.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
-                    InputConnection ic = getCurrentInputConnection();
-                    if (ic != null) {
-                        ic.commitText(item, 1);
-                    }
-                    closeClip();
+                    pasteClipText(entry.text);
                 }
             });
-            row.addView(t);
 
+            TextView t = new TextView(this);
+            t.setText(entry.text);
+            t.setTextColor(cTxt);
+            t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+            t.setMaxLines(2);
+            t.setEllipsize(TextUtils.TruncateAt.END);
+            if (imgOn) {
+                t.setShadowLayer(4f, 0f, 1.5f, Color.argb(200, 0, 0, 0));
+            }
+            textCol.addView(t);
+
+            TextView meta = new TextView(this);
+            meta.setText(entry.pinned
+                    ? "পিন করা • পেস্ট করতে ট্যাপ করুন"
+                    : entry.text.length() + " অক্ষর • পেস্ট করতে ট্যাপ করুন");
+            meta.setTextColor(entry.pinned ? Color.parseColor(C_ACCENT) : Color.parseColor(C_HINT));
+            meta.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
+            meta.setPadding(0, dp(2), 0, 0);
+            textCol.addView(meta);
+            row.addView(textCol);
+
+            // পিন বাটন
+            TextView pinBtn = new TextView(this);
+            pinBtn.setText(entry.pinned ? "\uD83D\uDCCC" : "\uD83D\uDCCE");
+            pinBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+            pinBtn.setGravity(Gravity.CENTER);
+            pinBtn.setBackground(softBg(entry.pinned ? 45 : 15, 10));
+            LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(dp(34), dp(34));
+            plp.setMargins(dp(2), 0, dp(2), 0);
+            pinBtn.setLayoutParams(plp);
+            pinBtn.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    togglePinClip(entry.text);
+                }
+            });
+            row.addView(pinBtn);
+
+            // ডিলিট বাটন
             TextView x = new TextView(this);
             x.setText("\u2715");
             x.setTextColor(Color.parseColor(C_HINT));
-            x.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+            x.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
             x.setGravity(Gravity.CENTER);
-            x.setLayoutParams(new LinearLayout.LayoutParams(dp(40), dp(40)));
+            x.setBackground(softBg(15, 10));
+            LinearLayout.LayoutParams xlp = new LinearLayout.LayoutParams(dp(34), dp(34));
+            xlp.setMargins(dp(2), 0, dp(6), 0);
+            x.setLayoutParams(xlp);
             x.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
-                    ArrayList<String> l = loadClipHistory();
-                    l.remove(item);
-                    saveClipHistory(l);
-                    render();
+                    deleteClipItem(entry.text);
                 }
             });
             row.addView(x);
+
             col.addView(row);
         }
         sv.addView(col);
@@ -1750,7 +1889,6 @@ public class BanglaIME extends InputMethodService {
         }
     }
 
-    // মাইক একবার চালু করলে নিজে থেকে বন্ধ হয় না। আবার টিপলে, ✕ টিপলে বা কীবোর্ড বন্ধ করলে থামে।
     private void toggleContinuous(int lang) {
         if (listening || keepOn) {
             stopContinuous();
@@ -1965,11 +2103,9 @@ public class BanglaIME extends InputMethodService {
         recognizer.startListening(intent);
     }
 
-    // ---------- Banglish converter (approximate) ----------
+    // ---------- Banglish converter ----------
 
-    // Banglish: common words with correct spelling (looked up before the rules)
     private static final HashMap<String, String> COMMON = OnlineTranslit.COMMON;
-
 
     private String bnWordFixed(String w) {
         String r = COMMON.get(w);
@@ -2132,7 +2268,6 @@ public class BanglaIME extends InputMethodService {
         }
     }
 
-    // ছবি থাকলে কী-এর রঙ একটু স্বচ্ছ হয়, যাতে ছবি দেখা যায় কিন্তু লেখা পরিষ্কার থাকে
     private int kc(String hex) {
         int col = Color.parseColor(hex);
         if (imgOn) {
@@ -2141,7 +2276,7 @@ public class BanglaIME extends InputMethodService {
         return col;
     }
 
-    // ---------- স্মার্ট বার: মেনু | ৩টি সাজেশন | ভয়েস, অটো-কারেক্ট ও স্পেসবার সোয়াইপ (নতুন যোগ) ----------
+    // ---------- স্মার্ট বার, অটো-কারেক্ট ও স্পেসবার সোয়াইপ ----------
 
     @Override
     public void onUpdateSelection(int oldSelStart, int oldSelEnd, int newSelStart, int newSelEnd,
@@ -2163,7 +2298,6 @@ public class BanglaIME extends InputMethodService {
         return (mode == EN || mode == BN) && !trOn && !voiceBar && !clipOpen;
     }
 
-    // এন্টার কী-তে লেখার ধরন অনুযায়ী চিহ্ন (সার্চ বক্সে 🔍)
     private String enterLabel() {
         if (enterAction == EditorInfo.IME_ACTION_SEARCH) {
             return "\uD83D\uDD0D";
@@ -2187,7 +2321,6 @@ public class BanglaIME extends InputMethodService {
         }
     }
 
-    // কার্সরের ঠিক আগের শব্দ (ইংরেজি মোডে ইংরেজি অক্ষর, বাংলা মোডে বাংলা অক্ষর)
     private String wordBeforeCursor(InputConnection ic) {
         CharSequence b = ic.getTextBeforeCursor(32, 0);
         if (b == null) {
@@ -2236,7 +2369,6 @@ public class BanglaIME extends InputMethodService {
         return s;
     }
 
-    // ওপরের বার: বামে মেনু, মাঝে ৩টি সাজেশন, ডানে ভয়েস
     private View smartBar() {
         LinearLayout bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.HORIZONTAL);
@@ -2324,7 +2456,7 @@ public class BanglaIME extends InputMethodService {
     private View makeSlot(final int i) {
         TextView t = new TextView(this);
         t.setSingleLine(true);
-        t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        t.setEllipsize(TextUtils.TruncateAt.END);
         t.setGravity(Gravity.CENTER);
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         t.setPadding(dp(4), 0, dp(4), 0);
@@ -2332,11 +2464,11 @@ public class BanglaIME extends InputMethodService {
         if (imgOn) {
             t.setShadowLayer(4f, 0f, 1.5f, Color.argb(200, 0, 0, 0));
         }
-        if (android.os.Build.VERSION.SDK_INT >= 26) {
+        if (Build.VERSION.SDK_INT >= 26) {
             t.setAutoSizeTextTypeUniformWithConfiguration(11, 16, 1, TypedValue.COMPLEX_UNIT_SP);
         }
         if (i == 1) {
-            t.setTypeface(null, android.graphics.Typeface.BOLD);
+            t.setTypeface(null, Typeface.BOLD);
         }
         t.setBackground(softBg(0, 12));
         t.setText(i < sugs.length ? sugs[i] : "");
@@ -2420,7 +2552,6 @@ public class BanglaIME extends InputMethodService {
         applySlotStyle();
     }
 
-    // খালি থাকলে বার পরিষ্কার: হাইলাইট ও দাগ শুধু শব্দ থাকলেই দেখায়
     private void applySlotStyle() {
         boolean[] has = new boolean[3];
         for (int i = 0; i < 3; i++) {
@@ -2436,7 +2567,6 @@ public class BanglaIME extends InputMethodService {
         }
     }
 
-    // টাইপ করা বা কার্সর নড়ার পরপর সাজেশন নতুন করে ঠিক করে (বার সবসময় ৩টি অপশন দেখায়)
     private void refreshSuggestions() {
         if (swiping || !textMode()) {
             return;
@@ -2467,7 +2597,6 @@ public class BanglaIME extends InputMethodService {
         return i < a.length ? a[i] : "";
     }
 
-    // টাইপ করা শব্দ থাকলে: [যা টাইপ করেছেন | সেরা সাজেশন (হাইলাইট) | আরেকটি]
     private String[] buildTyped(String typed) {
         boolean bn = (mode == BN);
         String[][] c = WordList.candidates(typed, bn, autoCorrectOn());
@@ -2496,7 +2625,6 @@ public class BanglaIME extends InputMethodService {
         return new String[]{left, center, right};
     }
 
-    // স্পেসের পর বা নতুন বাক্যে: পরের শব্দের অনুমান
     private String[] buildNext(InputConnection ic) {
         CharSequence b = ic.getTextBeforeCursor(60, 0);
         String t = b == null ? "" : b.toString();
@@ -2550,7 +2678,6 @@ public class BanglaIME extends InputMethodService {
         refreshSuggestions();
     }
 
-    // স্পেস বা চিহ্ন বসানোর ঠিক আগে: নিশ্চিত ভুল বানান হলে ঠিক করে দেয়
     private void autoCorrectBeforeSep(InputConnection ic) {
         lastOrig = null;
         lastFixed = null;
@@ -2577,7 +2704,6 @@ public class BanglaIME extends InputMethodService {
         lastFixed = fixed;
     }
 
-    // অটো-কারেক্টের পরপরই ব্যাকস্পেস চাপলে আগের শব্দ ফিরে আসে
     private boolean undoAutoCorrect(InputConnection ic) {
         if (lastOrig == null || lastFixed == null) {
             return false;
@@ -2602,7 +2728,6 @@ public class BanglaIME extends InputMethodService {
         return true;
     }
 
-    // স্পেসবারে বামে-ডানে টানলে কার্সার নড়ে; শুধু টিপলে স্পেস
     private void attachSpaceSwipe(View f) {
         final float step = dp(11);
         final float startDist = dp(10);
@@ -2674,17 +2799,15 @@ public class BanglaIME extends InputMethodService {
     }
 
     private void moveCursor(View v, int dir) {
-        sendDownUpKeyEvents(dir > 0 ? android.view.KeyEvent.KEYCODE_DPAD_RIGHT
-                : android.view.KeyEvent.KEYCODE_DPAD_LEFT);
+        sendDownUpKeyEvents(dir > 0 ? KeyEvent.KEYCODE_DPAD_RIGHT : KeyEvent.KEYCODE_DPAD_LEFT);
         if (getSharedPreferences("desh_settings", MODE_PRIVATE).getBoolean("vibrate", true)) {
             v.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP,
                     android.view.HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
         }
     }
 
-    // ---------- সেটিংস: কিবোর্ডের উচ্চতা, শব্দ ও ভাইব্রেশন (SetupActivity থেকে সেভ হয়) ----------
+    // ---------- সেটিংস: কিবোর্ডের উচ্চতা, শব্দ ও ভাইব্রেশন ----------
 
-    // 0 = ছোট, 1 = মাঝারি (আগের মতো), 2 = বড়
     private float heightScale() {
         int h = getSharedPreferences("desh_settings", MODE_PRIVATE).getInt("height", 1);
         if (h == 0) {
@@ -2722,5 +2845,4 @@ public class BanglaIME extends InputMethodService {
         return (int) TypedValue.applyDimension(
                 TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics());
     }
-            }
-     
+}
