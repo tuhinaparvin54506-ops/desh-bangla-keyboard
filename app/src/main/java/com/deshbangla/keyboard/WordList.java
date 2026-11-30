@@ -251,28 +251,21 @@ public final class WordList {
         return res;
     }
 
-    /** স্পেসের পরের শব্দের অনুমান: সবসময় ৩টি। [0] = সবচেয়ে সম্ভাব্য। */
+    /**
+     * স্পেসের পরের শব্দের অনুমান। শুধু আসল অনুমান থাকলেই দেয়; না থাকলে খালি ("")।
+     * কোনো লেখা না থাকলে বা নতুন বাক্যের শুরুতে কোনো ডিফল্ট শব্দ দেয় না। [0] = সবচেয়ে সম্ভাব্য।
+     */
     public static String[] next(String prev, boolean bangla, boolean start) {
-        ArrayList<String> r = new ArrayList<String>();
-        if (prev != null && prev.length() > 0 && !start) {
-            String[] b = BIG.get(bangla ? prev : prev.toLowerCase());
-            if (b != null) {
-                for (int i = 0; i < b.length; i++) {
-                    addTo(r, b[i], "");
-                }
-            }
+        String[] res = new String[]{"", "", ""};
+        if (start || prev == null || prev.length() == 0) {
+            return res;
         }
-        String[] def = bangla ? (start ? DEF_BN_START : DEF_BN_MID) : (start ? DEF_EN_START : DEF_EN_MID);
-        for (int i = 0; i < def.length; i++) {
-            addTo(r, def[i], "");
+        String[] b = BIG.get(bangla ? prev : prev.toLowerCase());
+        if (b == null) {
+            return res;
         }
-        String[] res = new String[3];
-        for (int i = 0; i < 3; i++) {
-            String x = i < r.size() ? r.get(i) : "";
-            if (start && !bangla && x.length() > 0) {
-                x = Character.toUpperCase(x.charAt(0)) + x.substring(1);
-            }
-            res[i] = x;
+        for (int i = 0; i < 3 && i < b.length; i++) {
+            res[i] = b[i];
         }
         return res;
     }
