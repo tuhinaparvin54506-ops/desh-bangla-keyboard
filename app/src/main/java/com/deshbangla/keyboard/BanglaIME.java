@@ -60,7 +60,7 @@ public class BanglaIME extends InputMethodService {
 
     private static final String MSG_TAP = "Tap mic to speak";
     private static final String MSG_WAIT = "Please wait...";
-    private static final String MSG_SPEAK = "Speak now...";
+    private static final String MSG_SPEAK = "এখন বলুন...";
 
     private String C_BG = "#0D1B1C";
     private String C_KEY = "#26302F";
@@ -91,6 +91,10 @@ public class BanglaIME extends InputMethodService {
     private int emoCat = 1;
     private StringBuilder bnBuf = new StringBuilder();
     private TextView trPreview;
+    private GradientDrawable trPreviewBg;
+    private LinearLayout trSpeakBtn;
+    private TextView trSpeakLabel;
+    private ImageView trSpeakMic;
     private String trVoiceText = "";
     private long lastNetToast = 0;
     private int trPrevMode = EN;
@@ -828,16 +832,18 @@ public class BanglaIME extends InputMethodService {
         trPreview.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         trPreview.setMaxLines(2);
         trPreview.setPadding(dp(16), 0, dp(16), 0);
-        GradientDrawable boxBg = new GradientDrawable();
-        boxBg.setColor(kc(C_SPECIAL));
-        boxBg.setCornerRadius(dp(22));
-        boxBg.setStroke(dp(1), Color.parseColor("#3A4846"));
-        trPreview.setBackground(boxBg);
+        if (imgOn) {
+            trPreview.setShadowLayer(4f, 0f, 1.5f, Color.argb(200, 0, 0, 0));
+        }
+        trPreviewBg = new GradientDrawable();
+        trPreviewBg.setColor(kc(C_SPECIAL));
+        trPreviewBg.setCornerRadius(dp(22));
+        trPreviewBg.setStroke(dp(1), Color.parseColor("#3A4846"));
+        trPreview.setBackground(trPreviewBg);
         LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(54));
         pp.setMargins(dp(4), dp(2), dp(4), dp(2));
         trPreview.setLayoutParams(pp);
-        updatePreview();
         box.addView(trPreview);
 
         LinearLayout row3 = new LinearLayout(this);
@@ -852,64 +858,99 @@ public class BanglaIME extends InputMethodService {
                 0, LinearLayout.LayoutParams.MATCH_PARENT, 1f));
         row3.addView(sp3);
 
-        LinearLayout speak = new LinearLayout(this);
-        speak.setOrientation(LinearLayout.HORIZONTAL);
-        speak.setGravity(Gravity.CENTER);
-        speak.setBackground(pill(C_KEY, 22));
-        speak.setPadding(dp(20), 0, dp(16), 0);
+        trSpeakBtn = new LinearLayout(this);
+        trSpeakBtn.setOrientation(LinearLayout.HORIZONTAL);
+        trSpeakBtn.setGravity(Gravity.CENTER);
+        trSpeakBtn.setPadding(dp(18), 0, dp(16), 0);
         LinearLayout.LayoutParams spk = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, dp(42));
         spk.setMargins(0, 0, dp(6), 0);
-        speak.setLayoutParams(spk);
+        trSpeakBtn.setLayoutParams(spk);
 
-        TextView sl = new TextView(this);
-        sl.setText("Speak");
-        sl.setTextColor(cTxt);
-        sl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-        sl.setTypeface(null, Typeface.BOLD);
-        speak.addView(sl);
+        trSpeakLabel = new TextView(this);
+        trSpeakLabel.setText("Speak");
+        trSpeakLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        trSpeakLabel.setTypeface(null, Typeface.BOLD);
+        trSpeakBtn.addView(trSpeakLabel);
 
-        ImageView mi = new ImageView(this);
-        mi.setImageResource(R.drawable.ic_mic);
-        mi.setColorFilter(cTxt);
-        mi.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        trSpeakMic = new ImageView(this);
+        trSpeakMic.setImageResource(R.drawable.ic_mic);
+        trSpeakMic.setScaleType(ImageView.ScaleType.FIT_CENTER);
         LinearLayout.LayoutParams mip = new LinearLayout.LayoutParams(dp(22), dp(22));
         mip.setMargins(dp(8), 0, 0, 0);
-        mi.setLayoutParams(mip);
-        speak.addView(mi);
-        pulseView = mi;
+        trSpeakMic.setLayoutParams(mip);
+        trSpeakBtn.addView(trSpeakMic);
+        pulseView = trSpeakMic;
         pulseRing = null;
 
-        speak.setOnClickListener(new View.OnClickListener() {
+        trSpeakBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
+                keyFeedback(v, "<TAP>");
                 toggleContinuous(VL_BN);
             }
         });
-        row3.addView(speak);
+        row3.addView(trSpeakBtn);
         box.addView(row3);
+
+        updatePreview();
         return box;
     }
 
     private void updatePreview() {
-        if (trPreview == null) {
-            return;
+        boolean activeVoice = listening || keepOn;
+        if (trPreview != null) {
+            if (bnBuf.length() > 0) {
+                trPreview.setText(bnBuf.toString());
+                trPreview.setTextColor(cTxt);
+                trPreview.setTypeface(null, Typeface.NORMAL);
+            } else if (activeVoice) {
+                String activeText = MSG_SPEAK;
+                if (statusMsg != null && !statusMsg.isEmpty() && !MSG_TAP.equals(statusMsg)) {
+                    activeText = statusMsg;
+                }
+                trPreview.setText(activeText);
+                trPreview.setTextColor(Color.parseColor(C_ACCENT));
+                trPreview.setTypeface(null, Typeface.BOLD);
+            } else if (trVoiceText.length() > 0) {
+                trPreview.setText(trVoiceText);
+                trPreview.setTextColor(cTxt);
+                trPreview.setTypeface(null, Typeface.NORMAL);
+            } else if (!OnlineTranslit.hasInternet(this)) {
+                trPreview.setText(NET_MSG);
+                trPreview.setTextColor(Color.parseColor("#FF8A80"));
+                trPreview.setTypeface(null, Typeface.NORMAL);
+            } else {
+                trPreview.setText("Tap Speak and say Bangla to type Banglish.");
+                trPreview.setTextColor(Color.parseColor(C_HINT));
+                trPreview.setTypeface(null, Typeface.NORMAL);
+            }
+
+            if (trPreviewBg != null) {
+                if (activeVoice) {
+                    trPreviewBg.setColor(kc(C_SPECIAL_PRESSED));
+                    trPreviewBg.setStroke(dp(2), Color.parseColor(C_ACCENT));
+                } else {
+                    trPreviewBg.setColor(kc(C_SPECIAL));
+                    trPreviewBg.setStroke(dp(1), Color.parseColor("#3A4846"));
+                }
+            }
         }
-        if (bnBuf.length() > 0) {
-            trPreview.setText(bnBuf.toString());
-            trPreview.setTextColor(cTxt);
-        } else if (listening || keepOn) {
-            trPreview.setText(statusMsg);
-            trPreview.setTextColor(Color.parseColor(C_ACCENT));
-        } else if (trVoiceText.length() > 0) {
-            trPreview.setText(trVoiceText);
-            trPreview.setTextColor(cTxt);
-        } else if (!OnlineTranslit.hasInternet(this)) {
-            trPreview.setText(NET_MSG);
-            trPreview.setTextColor(Color.parseColor("#FF8A80"));
-        } else {
-            trPreview.setText("Tap Speak and say Bangla to type Banglish.");
-            trPreview.setTextColor(Color.parseColor(C_HINT));
+
+        if (trSpeakBtn != null && trSpeakLabel != null && trSpeakMic != null) {
+            if (activeVoice) {
+                trSpeakBtn.setBackground(pill(C_ACCENT, 22));
+                trSpeakLabel.setText("Listening");
+                trSpeakLabel.setTextColor(Color.parseColor(C_BG));
+                trSpeakMic.setColorFilter(Color.parseColor(C_BG));
+            } else {
+                trSpeakBtn.setBackground(pill(C_KEY, 22));
+                trSpeakLabel.setText("Speak");
+                trSpeakLabel.setTextColor(cTxt);
+                trSpeakMic.setColorFilter(cTxt);
+                trSpeakMic.setScaleX(1f);
+                trSpeakMic.setScaleY(1f);
+            }
         }
     }
 
@@ -1459,7 +1500,7 @@ public class BanglaIME extends InputMethodService {
                 }
                 return;
             }
-            float sc = 1f + 0.3f * lvl;
+            float sc = 1f + 0.25f * lvl;
             pulseView.setScaleX(sc);
             pulseView.setScaleY(sc);
             if (pulseRing != null) {
@@ -2069,6 +2110,7 @@ public class BanglaIME extends InputMethodService {
         keepOn = true;
         failCount = 0;
         lastHeardAt = System.currentTimeMillis();
+        statusMsg = MSG_WAIT;
         startVoice();
     }
 
@@ -2102,7 +2144,7 @@ public class BanglaIME extends InputMethodService {
             }
             listening = false;
             statusMsg = MSG_WAIT;
-            render();
+            updatePreview();
             root.postDelayed(new Runnable() {
                 @Override
                 public void run() {
@@ -2126,8 +2168,11 @@ public class BanglaIME extends InputMethodService {
         }
         voiceLang = lang;
         keepOn = true;
+        listening = true;
         failCount = 0;
         lastHeardAt = System.currentTimeMillis();
+        statusMsg = MSG_SPEAK;
+        updatePreview();
         startVoice();
     }
 
@@ -2135,11 +2180,16 @@ public class BanglaIME extends InputMethodService {
         keepOn = false;
         if (listening && recognizer != null) {
             recognizer.stopListening();
+            listening = false;
+            unmuteBeep();
+            statusMsg = MSG_TAP;
+            updatePreview();
             return;
         }
+        listening = false;
         unmuteBeep();
         statusMsg = MSG_TAP;
-        render();
+        updatePreview();
     }
 
     private void restartLater(long delayMs) {
@@ -2163,14 +2213,17 @@ public class BanglaIME extends InputMethodService {
                 @Override
                 public void onReadyForSpeech(Bundle params) {
                     failCount = 0;
+                    listening = true;
                     statusMsg = MSG_SPEAK;
-                    render();
-                    pulseLevel = 0.15f;
+                    updatePreview();
+                    pulseLevel = 0.25f;
                     applyPulse(pulseLevel);
                 }
 
                 @Override
                 public void onBeginningOfSpeech() {
+                    statusMsg = MSG_SPEAK;
+                    updatePreview();
                 }
 
                 @Override
@@ -2212,7 +2265,7 @@ public class BanglaIME extends InputMethodService {
                                 || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
                             if (System.currentTimeMillis() - lastHeardAt < 5 * 60 * 1000L) {
                                 statusMsg = MSG_SPEAK;
-                                render();
+                                updatePreview();
                                 restartLater(250);
                                 return;
                             }
@@ -2236,7 +2289,10 @@ public class BanglaIME extends InputMethodService {
                     }
                     unmuteBeep();
                     statusMsg = MSG_TAP;
-                    render();
+                    updatePreview();
+                    if (voiceBar) {
+                        render();
+                    }
                     if (error == SpeechRecognizer.ERROR_CLIENT) {
                         return;
                     }
@@ -2265,6 +2321,7 @@ public class BanglaIME extends InputMethodService {
                         InputConnection ic = getCurrentInputConnection();
                         if (trOn && !voiceBar) {
                             trVoiceText = text;
+                            updatePreview();
                             if (ic != null && bnBuf.length() > 0) {
                                 ic.finishComposingText();
                                 bnBuf.setLength(0);
@@ -2272,6 +2329,8 @@ public class BanglaIME extends InputMethodService {
                             banglishOnline(text, new Done() {
                                 @Override
                                 public void ok(String r) {
+                                    trVoiceText = capFirst(r);
+                                    updatePreview();
                                     InputConnection c2 = getCurrentInputConnection();
                                     if (c2 != null) {
                                         c2.commitText(capFirst(r) + " ", 1);
@@ -2297,12 +2356,15 @@ public class BanglaIME extends InputMethodService {
                     if (keepOn) {
                         lastHeardAt = System.currentTimeMillis();
                         statusMsg = MSG_SPEAK;
-                        render();
+                        updatePreview();
                         restartLater(250);
                         return;
                     }
                     statusMsg = MSG_TAP;
-                    render();
+                    updatePreview();
+                    if (voiceBar) {
+                        render();
+                    }
                 }
             });
         }
@@ -2318,9 +2380,11 @@ public class BanglaIME extends InputMethodService {
         intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 8000L);
         intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 6000L);
         listening = true;
-        statusMsg = MSG_WAIT;
+        if (!MSG_SPEAK.equals(statusMsg)) {
+            statusMsg = MSG_WAIT;
+        }
         muteBeep();
-        render();
+        updatePreview();
         recognizer.startListening(intent);
     }
 
