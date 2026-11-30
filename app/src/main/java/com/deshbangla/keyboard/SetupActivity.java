@@ -430,7 +430,7 @@ public class SetupActivity extends Activity {
 
         navDock = new GlowingDockView(this);
         FrameLayout.LayoutParams dockLp = new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, dp(66));
+                FrameLayout.LayoutParams.MATCH_PARENT, dp(74));
         navDock.setLayoutParams(dockLp);
         elevate(navDock, 8);
 
@@ -446,14 +446,14 @@ public class SetupActivity extends Activity {
             LinearLayout item = new LinearLayout(this);
             item.setOrientation(LinearLayout.VERTICAL);
             item.setGravity(Gravity.CENTER);
-            item.setPadding(dp(4), dp(6), dp(4), dp(10));
+            item.setPadding(dp(4), dp(10), dp(4), dp(10));
             LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(
                     0, LinearLayout.LayoutParams.MATCH_PARENT, 1f);
             item.setLayoutParams(ip);
 
             IconView ic = new IconView(this, i);
-            ic.setColor(Color.parseColor("#9BA8A4"));
-            TextView lb = tv(names[i], 12, Color.parseColor("#9BA8A4"), false);
+            ic.setColor(Color.parseColor("#C9D3D0"));
+            TextView lb = tv(names[i], 12, Color.parseColor("#C9D3D0"), false);
             lb.setGravity(Gravity.CENTER);
 
             LinearLayout.LayoutParams icp = new LinearLayout.LayoutParams(dp(22), dp(22));
@@ -462,7 +462,7 @@ public class SetupActivity extends Activity {
 
             LinearLayout.LayoutParams lbp = wrapWrap();
             lbp.gravity = Gravity.CENTER_HORIZONTAL;
-            lbp.setMargins(0, dp(3), 0, 0);
+            lbp.setMargins(0, dp(7), 0, 0);
             item.addView(lb, lbp);
 
             item.setOnClickListener(new View.OnClickListener() {
@@ -488,12 +488,12 @@ public class SetupActivity extends Activity {
             pages[i].setVisibility(i == index ? View.VISIBLE : View.GONE);
             navItem[i].setBackground(null);
             if (i == index) {
-                navIcon[i].setColor(Color.parseColor("#7CFFDC"));
+                navIcon[i].setColor(Color.WHITE);
                 navLabel[i].setTextColor(Color.WHITE);
                 navLabel[i].setTypeface(null, Typeface.BOLD);
             } else {
-                navIcon[i].setColor(Color.parseColor("#9BA8A4"));
-                navLabel[i].setTextColor(Color.parseColor("#9BA8A4"));
+                navIcon[i].setColor(Color.parseColor("#C9D3D0"));
+                navLabel[i].setTextColor(Color.parseColor("#C9D3D0"));
                 navLabel[i].setTypeface(null, Typeface.NORMAL);
             }
         }
@@ -510,6 +510,11 @@ public class SetupActivity extends Activity {
         private final Paint dotPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF pillRect = new RectF();
         private final RectF activePillRect = new RectF();
+        private final RectF bumpOval = new RectF();
+        private final Path bumpPath = new Path();
+        private final Path bumpFill = new Path();
+        private final Path linePath = new Path();
+        private final Path clipPath = new Path();
 
         private float animatedIndex = 0f;
         private ValueAnimator animator;
@@ -520,7 +525,7 @@ public class SetupActivity extends Activity {
             bgPaint.setStyle(Paint.Style.FILL);
             borderPaint.setStyle(Paint.Style.STROKE);
             glowPaint.setStyle(Paint.Style.FILL);
-            bottomBarPaint.setStyle(Paint.Style.FILL);
+            bottomBarPaint.setStyle(Paint.Style.STROKE);
             dotPaint.setStyle(Paint.Style.FILL);
             dotPaint.setColor(Color.parseColor("#7CFFDC"));
         }
@@ -559,63 +564,119 @@ public class SetupActivity extends Activity {
             float radius = h * 0.5f;
             pillRect.set(d, d, w - d, h - d);
 
-            // ১. ডার্ক গ্লস পিল ব্যাকগ্রাউন্ড
+            // ১. ডার্ক গ্লাস পিল ব্যাকগ্রাউন্ড
             bgPaint.setShader(new LinearGradient(
                     0, 0, 0, h,
-                    new int[]{Color.parseColor("#232E2B"), Color.parseColor("#111716")},
+                    new int[]{Color.parseColor("#2A2523"), Color.parseColor("#171313")},
                     null, Shader.TileMode.CLAMP));
             canvas.drawRoundRect(pillRect, radius, radius, bgPaint);
 
-            // ২. আউটার বর্ডার + নিচে উজ্জ্বল লাইট
-            borderPaint.setStrokeWidth(1.3f * d);
+            // ২. হালকা বাইরের বর্ডার
+            borderPaint.setStrokeWidth(1.2f * d);
             borderPaint.setShader(new LinearGradient(
                     0, 0, 0, h,
                     new int[]{
-                            Color.argb(80, 210, 255, 240),
-                            Color.argb(30, 120, 210, 185),
-                            Color.argb(190, 124, 255, 220)
+                            Color.argb(110, 235, 240, 238),
+                            Color.argb(55, 200, 210, 206),
+                            Color.argb(90, 200, 215, 210)
                     },
-                    new float[]{0f, 0.55f, 1f},
+                    new float[]{0f, 0.5f, 1f},
                     Shader.TileMode.CLAMP));
             canvas.drawRoundRect(pillRect, radius, radius, borderPaint);
 
             float innerPad = 6f * d;
             float tabW = (w - innerPad * 2f) / 3f;
             float cx = innerPad + (animatedIndex + 0.5f) * tabW;
-            float selW = tabW * 0.88f;
-            float selH = h - innerPad * 2f;
-            activePillRect.set(cx - selW * 0.5f, innerPad, cx + selW * 0.5f, innerPad + selH);
 
-            // ৩. স্লাইডিং গ্লো
-            float glowR = Math.max(selW, selH) * 0.82f;
+            float yb = h - 1.6f * d;          // নিচের লাইনের উচ্চতা
+            float yt = 5f * d;                // উঁচু অংশের মাথা
+            float bw = tabW * 0.52f;          // উঁচু অংশের গোড়ার অর্ধেক চওড়া
+            float tw = tabW * 0.25f;          // উঁচু অংশের মাথার অর্ধেক চওড়া
+            final float riseK = 0.6f;
+            float midY = yt + tw;
+
+            // উঁচু অংশের আকার (শুধু বাম্প)
+            bumpPath.reset();
+            bumpPath.moveTo(cx - bw, yb);
+            bumpPath.cubicTo(cx - bw + (bw - tw) * riseK, yb,
+                    cx - tw, midY + (yb - midY) * riseK,
+                    cx - tw, midY);
+            bumpOval.set(cx - tw, yt, cx + tw, yt + tw * 2f);
+            bumpPath.arcTo(bumpOval, 180f, 180f, false);
+            bumpPath.cubicTo(cx + tw, midY + (yb - midY) * riseK,
+                    cx + bw - (bw - tw) * riseK, yb,
+                    cx + bw, yb);
+
+            // পিলের বাইরে আলো যেন না যায়
+            clipPath.reset();
+            clipPath.addRoundRect(pillRect, radius, radius, Path.Direction.CW);
+            canvas.save();
+            canvas.clipPath(clipPath);
+
+            // ৩. বাম্পের ভেতরে নরম সবুজ আলো
+            bumpFill.set(bumpPath);
+            bumpFill.lineTo(cx - bw, yb);
+            bumpFill.close();
             glowPaint.setShader(new RadialGradient(
-                    cx, h * 0.58f, glowR,
+                    cx, yb, bw * 1.5f,
                     new int[]{
-                            Color.argb(125, 110, 255, 215),
-                            Color.argb(45, 50, 200, 165),
-                            Color.argb(0, 50, 200, 165)
+                            Color.argb(95, 110, 255, 215),
+                            Color.argb(35, 60, 210, 175),
+                            Color.argb(0, 60, 210, 175)
                     },
                     new float[]{0f, 0.55f, 1f},
                     Shader.TileMode.CLAMP));
-            canvas.drawRoundRect(activePillRect, selH * 0.45f, selH * 0.45f, glowPaint);
+            canvas.drawPath(bumpFill, glowPaint);
 
-            // ৪. নিচের উজ্জ্বল লাইট বার
-            float lineW = tabW * 0.62f;
-            float lineH = 3.2f * d;
-            RectF lineRect = new RectF(cx - lineW * 0.5f, h - lineH - 0.6f * d, cx + lineW * 0.5f, h - 0.6f * d);
+            // ৪. পুরো লাইন: নিচ দিয়ে এসে বাম্প বেয়ে উঠে আবার নামে
+            float startX = radius * 0.5f;
+            float endX = w - radius * 0.5f;
+            linePath.reset();
+            linePath.moveTo(startX, yb);
+            linePath.lineTo(cx - bw, yb);
+            linePath.cubicTo(cx - bw + (bw - tw) * riseK, yb,
+                    cx - tw, midY + (yb - midY) * riseK,
+                    cx - tw, midY);
+            linePath.arcTo(bumpOval, 180f, 180f, false);
+            linePath.cubicTo(cx + tw, midY + (yb - midY) * riseK,
+                    cx + bw - (bw - tw) * riseK, yb,
+                    cx + bw, yb);
+            linePath.lineTo(endX, yb);
+
+            bottomBarPaint.setStyle(Paint.Style.STROKE);
+            bottomBarPaint.setStrokeCap(Paint.Cap.ROUND);
+            bottomBarPaint.setStrokeJoin(Paint.Join.ROUND);
             bottomBarPaint.setShader(new LinearGradient(
-                    lineRect.left, 0, lineRect.right, 0,
+                    startX, 0, endX, 0,
                     new int[]{
-                            Color.argb(0, 124, 255, 220),
-                            Color.argb(245, 140, 255, 225),
-                            Color.argb(0, 124, 255, 220)
+                            Color.argb(0, 100, 255, 210),
+                            Color.argb(255, 100, 255, 210),
+                            Color.argb(255, 100, 255, 210),
+                            Color.argb(0, 100, 255, 210)
                     },
-                    new float[]{0f, 0.5f, 1f},
+                    new float[]{0f, 0.14f, 0.86f, 1f},
                     Shader.TileMode.CLAMP));
-            canvas.drawRoundRect(lineRect, lineH * 0.5f, lineH * 0.5f, bottomBarPaint);
 
-            // ৫. নিচের ছোট ডট
-            canvas.drawCircle(cx, h - 8.5f * d, 2.3f * d, dotPaint);
+            // বাইরের নরম আভা (কয়েক স্তরে)
+            bottomBarPaint.setAlpha(255);
+            bottomBarPaint.setStrokeWidth(11f * d);
+            bottomBarPaint.setAlpha(22);
+            canvas.drawPath(linePath, bottomBarPaint);
+            bottomBarPaint.setStrokeWidth(7f * d);
+            bottomBarPaint.setAlpha(45);
+            canvas.drawPath(linePath, bottomBarPaint);
+            bottomBarPaint.setStrokeWidth(4f * d);
+            bottomBarPaint.setAlpha(90);
+            canvas.drawPath(linePath, bottomBarPaint);
+            // উজ্জ্বল মূল লাইন
+            bottomBarPaint.setStrokeWidth(2.4f * d);
+            bottomBarPaint.setAlpha(255);
+            canvas.drawPath(linePath, bottomBarPaint);
+
+            canvas.restore();
+
+            // ৫. আইকনের নিচে ছোট ডট
+            canvas.drawCircle(cx, h * 0.555f, 2.2f * d, dotPaint);
 
             super.onDraw(canvas);
         }
