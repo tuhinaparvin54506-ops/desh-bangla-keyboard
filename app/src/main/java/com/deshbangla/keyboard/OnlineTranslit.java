@@ -144,19 +144,26 @@ public final class OnlineTranslit {
             con.setDoOutput(true);
             con.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
 
-            String prompt = "You are a Banglish spelling and transliteration expert. "
-                    + "Convert the Bengali text below into natural, clean, everyday Banglish "
-                    + "(Bengali written in English/Latin letters, e.g., 'ki korcho', 'ami bhalo achi', "
-                    + "'tumi kothay jachcho'). Keep spelling consistent and natural. "
-                    + "Return ONLY the Banglish output with no extra notes or quotes:\n" + q;
+            String prompt = "You are an expert in Bengali to Banglish transliteration. "
+                    + "Convert the Bengali text below into Banglish (Bengali written with English letters) "
+                    + "using the standard spelling people use when typing on phones. Rules: "
+                    + "1) Convert every word exactly as spoken. Never translate to English, never skip or add words. "
+                    + "2) Use the most common everyday spellings, for example: ami, tumi, apni, ki, kemon, acho, "
+                    + "bhalo, achi, korcho, jachchi, kothay, kokhon, ekhon, tahole, kintu, bondhu, bhai, taka, "
+                    + "khub, onek, sob, sobai, sundor, bangla, ingreji. "
+                    + "3) Spell the same word the same way every time. "
+                    + "4) Use only lowercase English letters and spaces. Keep digits and punctuation as they are. "
+                    + "5) Before answering, check every word once more for wrong or inconsistent spelling. "
+                    + "Return ONLY the Banglish text, with no notes and no quotes. Bengali text:\n" + q;
 
             JSONObject part = new JSONObject().put("text", prompt);
             JSONObject content = new JSONObject().put("parts", new JSONArray().put(part));
             JSONObject body = new JSONObject().put("contents", new JSONArray().put(content));
+            JSONObject gen = new JSONObject().put("temperature", 0);
             if (model.startsWith("gemini-2.5")) {
-                JSONObject think = new JSONObject().put("thinkingBudget", 0);
-                body.put("generationConfig", new JSONObject().put("thinkingConfig", think));
+                gen.put("thinkingConfig", new JSONObject().put("thinkingBudget", 0));
             }
+            body.put("generationConfig", gen);
 
             byte[] outBytes = body.toString().getBytes(StandardCharsets.UTF_8);
             OutputStream os = con.getOutputStream();
