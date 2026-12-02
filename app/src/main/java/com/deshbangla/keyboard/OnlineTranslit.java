@@ -153,6 +153,10 @@ public final class OnlineTranslit {
             JSONObject part = new JSONObject().put("text", prompt);
             JSONObject content = new JSONObject().put("parts", new JSONArray().put(part));
             JSONObject body = new JSONObject().put("contents", new JSONArray().put(content));
+            if (model.startsWith("gemini-2.5")) {
+                JSONObject think = new JSONObject().put("thinkingBudget", 0);
+                body.put("generationConfig", new JSONObject().put("thinkingConfig", think));
+            }
 
             byte[] outBytes = body.toString().getBytes(StandardCharsets.UTF_8);
             OutputStream os = con.getOutputStream();
