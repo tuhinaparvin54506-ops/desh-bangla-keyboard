@@ -681,6 +681,10 @@ public class SetupActivity extends Activity {
         }
     }
 
+    private final LinearLayout[] kbCards = new LinearLayout[2];
+    private final TextView[] kbLabels = new TextView[2];
+    private final TextView[] kbChecks = new TextView[2];
+
     private View buildLayoutsPage() {
         FrameLayout page = new FrameLayout(this);
         page.addView(new DjLightView(this), new FrameLayout.LayoutParams(
@@ -689,59 +693,113 @@ public class SetupActivity extends Activity {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setGravity(Gravity.CENTER);
-        col.setPadding(dp(22), dp(10), dp(22), dp(10));
-
-        TextView head = tv("আপনার কিবোর্ড", 22, Color.WHITE, true);
-        head.setGravity(Gravity.CENTER);
-        col.addView(head, matchWrap());
-
-        TextView sub = tv("চেপে টাইপ করে দেখুন", 13, Color.parseColor("#C9D6FF"), false);
-        sub.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams subp = matchWrap();
-        subp.setMargins(0, dp(4), 0, dp(22));
-        col.addView(sub, subp);
-
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER);
-        row.addView(homeTile("বাং", "বাংলা", "Bangla"));
-        row.addView(homeTile("EN", "ইংরেজি", "English"));
-        row.addView(homeTile("A↔ব", "ট্রান্সলেট", "Translate"));
-        col.addView(row, matchWrap());
-
+        col.setPadding(dp(36), dp(10), dp(36), dp(10));
+        for (int i = 0; i < 2; i++) {
+            LinearLayout.LayoutParams lp = matchWrap();
+            lp.setMargins(0, 0, 0, dp(14));
+            col.addView(buildKbCard(i), lp);
+        }
         page.addView(col, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT,
                 Gravity.CENTER));
+        selectKb(0);
         return page;
     }
 
-    private View homeTile(String big, String label, final String title) {
-        LinearLayout tile = new LinearLayout(this);
-        tile.setOrientation(LinearLayout.VERTICAL);
-        tile.setGravity(Gravity.CENTER);
-        tile.setBackground(stroked(Color.parseColor("#33FFFFFF"), 18,
-                Color.parseColor("#99FFFFFF"), 1));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(104), 1f);
-        lp.setMargins(dp(6), 0, dp(6), 0);
-        tile.setLayoutParams(lp);
+    private LinearLayout keyRow(String[] keys, int sp) {
+        LinearLayout r = new LinearLayout(this);
+        r.setOrientation(LinearLayout.HORIZONTAL);
+        for (int k = 0; k < keys.length; k++) {
+            TextView t = tv(keys[k], sp, C_TEXT, false);
+            t.setGravity(Gravity.CENTER);
+            t.setBackground(rounded(Color.WHITE, 8));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(34), 1f);
+            lp.setMargins(dp(2), dp(2), dp(2), dp(2));
+            r.addView(t, lp);
+        }
+        return r;
+    }
 
-        TextView b = tv(big, 26, Color.WHITE, true);
-        b.setGravity(Gravity.CENTER);
-        tile.addView(b, wrapWrap());
+    private View buildKbCard(final int i) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(10), dp(10), dp(10), dp(8));
 
-        TextView l = tv(label, 12, Color.parseColor("#E3EAFF"), false);
-        l.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams lbp = wrapWrap();
-        lbp.setMargins(0, dp(8), 0, 0);
-        tile.addView(l, lbp);
+        LinearLayout inner = new LinearLayout(this);
+        inner.setOrientation(LinearLayout.VERTICAL);
+        inner.setBackground(rounded(Color.parseColor("#EEF1F3"), 14));
+        inner.setPadding(dp(6), dp(6), dp(6), dp(6));
 
-        tile.setOnClickListener(new View.OnClickListener() {
+        if (i == 0) {
+            LinearLayout sug = new LinearLayout(this);
+            sug.setOrientation(LinearLayout.HORIZONTAL);
+            sug.setGravity(Gravity.CENTER_VERTICAL);
+            String[] words = {"Beauty", "beautiful", "beauty's"};
+            for (int k = 0; k < 3; k++) {
+                if (k > 0) {
+                    View dv = new View(this);
+                    dv.setBackgroundColor(Color.parseColor("#D5DAD8"));
+                    sug.addView(dv, new LinearLayout.LayoutParams(dp(1), dp(16)));
+                }
+                TextView w = tv(words[k], 13, C_TEXT, false);
+                w.setGravity(Gravity.CENTER);
+                sug.addView(w, new LinearLayout.LayoutParams(
+                        0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            }
+            LinearLayout.LayoutParams sp = matchWrap();
+            sp.setMargins(0, 0, 0, dp(4));
+            inner.addView(sug, sp);
+            inner.addView(keyRow(new String[]{"q", "w", "e", "r", "t", "y", "u"}, 16),
+                    matchWrap());
+        } else {
+            inner.addView(keyRow(new String[]{"অ", "আ", "ই", "ঈ", "উ", "ঊ"}, 16), matchWrap());
+            inner.addView(keyRow(new String[]{"ক", "খ", "গ", "ঘ", "ঙ", "চ"}, 16), matchWrap());
+        }
+        card.addView(inner, matchWrap());
+
+        LinearLayout bottom = new LinearLayout(this);
+        bottom.setOrientation(LinearLayout.HORIZONTAL);
+        bottom.setGravity(Gravity.CENTER_VERTICAL);
+        bottom.setPadding(dp(6), dp(10), dp(4), dp(2));
+        TextView label = tv(i == 0 ? "English" : "বাংলা", 20, C_TEXT, true);
+        bottom.addView(label, new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        TextView check = tv("✓", 16, Color.WHITE, true);
+        check.setGravity(Gravity.CENTER);
+        check.setBackground(rounded(C_GREEN, 15));
+        bottom.addView(check, new LinearLayout.LayoutParams(dp(30), dp(30)));
+        card.addView(bottom, matchWrap());
+
+        kbCards[i] = card;
+        kbLabels[i] = label;
+        kbChecks[i] = check;
+        card.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                openTest(title);
+                selectKb(i);
+                openTest(i == 0 ? "English" : "Bangla");
             }
         });
-        return tile;
+        return card;
+    }
+
+    private void selectKb(int sel) {
+        for (int i = 0; i < 2; i++) {
+            if (kbCards[i] == null) {
+                continue;
+            }
+            if (i == sel) {
+                kbCards[i].setBackground(stroked(Color.parseColor("#E3F4EC"), 22,
+                        Color.parseColor("#1B9A6B"), 2));
+                kbLabels[i].setTextColor(C_GREEN);
+                kbChecks[i].setVisibility(View.VISIBLE);
+            } else {
+                kbCards[i].setBackground(stroked(Color.WHITE, 22,
+                        Color.parseColor("#E1E6E4"), 1));
+                kbLabels[i].setTextColor(C_TEXT);
+                kbChecks[i].setVisibility(View.INVISIBLE);
+            }
+        }
     }
 
     private static class DjLightView extends View {
