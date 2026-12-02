@@ -683,8 +683,136 @@ public class SetupActivity extends Activity {
 
     private View buildLayoutsPage() {
         FrameLayout page = new FrameLayout(this);
-        page.setBackgroundColor(Color.WHITE);
+        page.addView(new DjLightView(this), new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setGravity(Gravity.CENTER);
+        col.setPadding(dp(22), dp(10), dp(22), dp(10));
+
+        TextView head = tv("আপনার কিবোর্ড", 22, Color.WHITE, true);
+        head.setGravity(Gravity.CENTER);
+        col.addView(head, matchWrap());
+
+        TextView sub = tv("চেপে টাইপ করে দেখুন", 13, Color.parseColor("#C9D6FF"), false);
+        sub.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams subp = matchWrap();
+        subp.setMargins(0, dp(4), 0, dp(22));
+        col.addView(sub, subp);
+
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER);
+        row.addView(homeTile("বাং", "বাংলা", "Bangla"));
+        row.addView(homeTile("EN", "ইংরেজি", "English"));
+        row.addView(homeTile("A↔ব", "ট্রান্সলেট", "Translate"));
+        col.addView(row, matchWrap());
+
+        page.addView(col, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER));
         return page;
+    }
+
+    private View homeTile(String big, String label, final String title) {
+        LinearLayout tile = new LinearLayout(this);
+        tile.setOrientation(LinearLayout.VERTICAL);
+        tile.setGravity(Gravity.CENTER);
+        tile.setBackground(stroked(Color.parseColor("#33FFFFFF"), 18,
+                Color.parseColor("#99FFFFFF"), 1));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(104), 1f);
+        lp.setMargins(dp(6), 0, dp(6), 0);
+        tile.setLayoutParams(lp);
+
+        TextView b = tv(big, 26, Color.WHITE, true);
+        b.setGravity(Gravity.CENTER);
+        tile.addView(b, wrapWrap());
+
+        TextView l = tv(label, 12, Color.parseColor("#E3EAFF"), false);
+        l.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams lbp = wrapWrap();
+        lbp.setMargins(0, dp(8), 0, 0);
+        tile.addView(l, lbp);
+
+        tile.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                openTest(title);
+            }
+        });
+        return tile;
+    }
+
+    private static class DjLightView extends View {
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final int[] cols = {0xFFFF2D55, 0xFFFFC400, 0xFF2D7DFF, 0xFFB028FF};
+        private float t = 0f;
+        private ValueAnimator anim;
+
+        DjLightView(Context c) {
+            super(c);
+        }
+
+        @Override
+        protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            anim = ValueAnimator.ofFloat(0f, 1f);
+            anim.setDuration(9000);
+            anim.setRepeatCount(ValueAnimator.INFINITE);
+            anim.setInterpolator(new android.view.animation.LinearInterpolator());
+            anim.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+                @Override
+                public void onAnimationUpdate(ValueAnimator a) {
+                    t = (Float) a.getAnimatedValue();
+                    invalidate();
+                }
+            });
+            anim.start();
+        }
+
+        @Override
+        protected void onDetachedFromWindow() {
+            if (anim != null) {
+                anim.cancel();
+            }
+            super.onDetachedFromWindow();
+        }
+
+        @Override
+        protected void onDraw(Canvas c) {
+            int w = getWidth();
+            int h = getHeight();
+            if (w == 0 || h == 0) {
+                return;
+            }
+            p.setShader(new LinearGradient(0, 0, 0, h,
+                    new int[]{0xFF050B24, 0xFF0A1E5A, 0xFF050B24}, null, Shader.TileMode.CLAMP));
+            c.drawRect(0, 0, w, h, p);
+
+            double ang = t * 2 * Math.PI;
+            for (int i = 0; i < 4; i++) {
+                double a = ang + i * Math.PI / 2;
+                float cx = (float) (w * (0.5 + 0.55 * Math.cos(a)));
+                float cy = (float) (h * (0.5 + 0.38 * Math.sin(a + i)));
+                float r = Math.max(w, h) * 0.42f;
+                int base = cols[i] & 0x00FFFFFF;
+                p.setShader(new RadialGradient(cx, cy, r, base | 0x66000000, base,
+                        Shader.TileMode.CLAMP));
+                c.drawCircle(cx, cy, r, p);
+            }
+
+            float pulse = 0.5f + 0.5f * (float) Math.sin(ang * 3);
+            int side = cols[((int) (t * 4)) % 4] & 0x00FFFFFF;
+            int strong = side | (((int) (150 * pulse + 50)) << 24);
+            p.setShader(new LinearGradient(0, 0, w * 0.12f, 0, strong, side,
+                    Shader.TileMode.CLAMP));
+            c.drawRect(0, 0, w * 0.12f, h, p);
+            p.setShader(new LinearGradient(w, 0, w * 0.88f, 0, strong, side,
+                    Shader.TileMode.CLAMP));
+            c.drawRect(w * 0.88f, 0, w, h, p);
+            p.setShader(null);
+        }
     }
 
     private void updateHero() {
