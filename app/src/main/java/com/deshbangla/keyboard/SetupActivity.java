@@ -32,6 +32,7 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MenuItem;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.view.animation.DecelerateInterpolator;
@@ -368,6 +369,15 @@ public class SetupActivity extends Activity {
         }, 1500);
     }
 
+    private FrameLayout wrapWithDjLight(View pageView) {
+        FrameLayout wrap = new FrameLayout(this);
+        wrap.addView(new DjLightView(this), new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        wrap.addView(pageView, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        return wrap;
+    }
+
     private void showMain() {
         LinearLayout main = new LinearLayout(this);
         main.setOrientation(LinearLayout.VERTICAL);
@@ -419,9 +429,9 @@ public class SetupActivity extends Activity {
         contentHolder = content;
         content.setLayoutParams(new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
-        pages[0] = buildLayoutsPage();
-        pages[1] = buildThemesPage();
-        pages[2] = buildSettingsPage();
+        pages[0] = wrapWithDjLight(buildLayoutsPage());
+        pages[1] = wrapWithDjLight(buildThemesPage());
+        pages[2] = wrapWithDjLight(buildSettingsPage());
         for (int i = 0; i < 3; i++) {
             content.addView(pages[i]);
         }
@@ -886,22 +896,41 @@ public class SetupActivity extends Activity {
         return getSharedPreferences("desh_settings", MODE_PRIVATE);
     }
 
+    private ScrollView findScrollView(View v) {
+        if (v instanceof ScrollView) {
+            return (ScrollView) v;
+        }
+        if (v instanceof ViewGroup) {
+            ViewGroup vg = (ViewGroup) v;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                ScrollView found = findScrollView(vg.getChildAt(i));
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
+    }
+
     private void refreshThemesPage() {
         if (contentHolder == null || pages[1] == null) {
             return;
         }
         boolean visible = pages[1].getVisibility() == View.VISIBLE;
-        final int sy = (pages[1] instanceof ScrollView) ? ((ScrollView) pages[1]).getScrollY() : 0;
+        ScrollView oldSv = findScrollView(pages[1]);
+        final int sy = (oldSv != null) ? oldSv.getScrollY() : 0;
         contentHolder.removeView(pages[1]);
-        final View np = buildThemesPage();
+        final View innerPage = buildThemesPage();
+        final FrameLayout np = wrapWithDjLight(innerPage);
         pages[1] = np;
         contentHolder.addView(np, 1);
         np.setVisibility(visible ? View.VISIBLE : View.GONE);
         np.post(new Runnable() {
             @Override
             public void run() {
-                if (np instanceof ScrollView) {
-                    ((ScrollView) np).scrollTo(0, sy);
+                ScrollView newSv = findScrollView(innerPage);
+                if (newSv != null) {
+                    newSv.scrollTo(0, sy);
                 }
             }
         });
