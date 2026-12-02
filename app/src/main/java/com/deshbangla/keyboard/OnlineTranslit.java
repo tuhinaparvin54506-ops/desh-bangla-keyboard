@@ -45,7 +45,11 @@ public final class OnlineTranslit {
             return "";
         }
         SharedPreferences sp = c.getSharedPreferences("desh_settings", Context.MODE_PRIVATE);
-        return sp.getString(PREF_AI_KEY, "").trim();
+        String saved = sp.getString(PREF_AI_KEY, "").trim();
+        if (saved.length() > 0) {
+            return saved;
+        }
+        return BuildConfig.GEMINI_API_KEY;
     }
 
     public static void setApiKey(Context c, String key) {
