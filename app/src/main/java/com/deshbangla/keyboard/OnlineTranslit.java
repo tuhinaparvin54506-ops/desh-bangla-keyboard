@@ -96,7 +96,7 @@ public final class OnlineTranslit {
 
         final String apiKey = getApiKey(ctx);
         if (apiKey.length() == 0) {
-            romanize(bangla, cb);
+            romanizeGoogle(bangla, cb);
             return;
         }
 
@@ -105,7 +105,7 @@ public final class OnlineTranslit {
             public void run() {
                 String aiResult = callGeminiBanglish(apiKey, bangla);
                 if (aiResult != null && aiResult.trim().length() > 0) {
-                    final String cleanAi = clean(aiResult.trim());
+                    final String cleanAi = aiResult.trim();
                     MAIN.post(new Runnable() {
                         @Override
                         public void run() {
@@ -114,13 +114,13 @@ public final class OnlineTranslit {
                     });
                     return;
                 }
-                romanize(bangla, cb);
+                romanizeGoogle(bangla, cb);
             }
         }).start();
     }
 
     private static String callGeminiBanglish(String apiKey, String banglaText) {
-        String[] models = {"gemini-2.5-flash", "gemini-2.0-flash"};
+        String[] models = {"gemini-3.1-flash-lite", "gemini-2.5-flash", "gemini-3.5-flash"};
         for (String model : models) {
             String res = requestGeminiModel(apiKey, model, banglaText);
             if (res != null && res.trim().length() > 0) {
@@ -143,6 +143,7 @@ public final class OnlineTranslit {
             con.setReadTimeout(10000);
             con.setDoOutput(true);
             con.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
+            con.setRequestProperty("x-goog-api-key", apiKey);
 
             String prompt = "You are an expert in Bengali to Banglish transliteration. "
                     + "Convert the Bengali text below into Banglish (Bengali written with English letters) "
@@ -152,18 +153,22 @@ public final class OnlineTranslit {
                     + "bhalo, achi, korcho, jachchi, kothay, kokhon, ekhon, tahole, kintu, bondhu, bhai, taka, "
                     + "khub, onek, sob, sobai, sundor, bangla, ingreji. "
                     + "3) Spell the same word the same way every time. "
-                    + "4) Use only lowercase English letters and spaces. Keep digits and punctuation as they are. "
-                    + "5) Before answering, check every word once more for wrong or inconsistent spelling. "
+                    + "4) Use only English letters and spaces. Start the sentence with a capital letter. "
+                    + "Keep digits and punctuation as they are. "
+                    + "5) Spell the verb ভালোবাসা like this: bhalobasha, bhalobashi, bhalobashe, "
+                    + "bhalobashbe, bhalobashbo. "
+                    + "Example: তুমি কি আমাকে সারাজীবন ভালোবাসবে? = Tumi ki amake sarajibon bhalobashbe? "
+                    + "6) Before answering, check every word once more for wrong or inconsistent spelling. "
                     + "Return ONLY the Banglish text, with no notes and no quotes. Bengali text:\n" + q;
 
             JSONObject part = new JSONObject().put("text", prompt);
             JSONObject content = new JSONObject().put("parts", new JSONArray().put(part));
             JSONObject body = new JSONObject().put("contents", new JSONArray().put(content));
-            JSONObject gen = new JSONObject().put("temperature", 0);
             if (model.startsWith("gemini-2.5")) {
+                JSONObject gen = new JSONObject().put("temperature", 0);
                 gen.put("thinkingConfig", new JSONObject().put("thinkingBudget", 0));
+                body.put("generationConfig", gen);
             }
-            body.put("generationConfig", gen);
 
             byte[] outBytes = body.toString().getBytes(StandardCharsets.UTF_8);
             OutputStream os = con.getOutputStream();
@@ -200,7 +205,34 @@ public final class OnlineTranslit {
         return null;
     }
 
+    private static final String AI_MARK = "\u200B";
+
     public static void romanize(final String bangla, final Callback cb) {
+        final String apiKey = BuildConfig.GEMINI_API_KEY;
+        if (apiKey == null || apiKey.length() == 0) {
+            romanizeGoogle(bangla, cb);
+            return;
+        }
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                String ai = callGeminiBanglish(apiKey, bangla);
+                if (ai != null && ai.trim().length() > 0) {
+                    final String res = AI_MARK + ai.trim();
+                    MAIN.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            cb.onResult(res);
+                        }
+                    });
+                    return;
+                }
+                romanizeGoogle(bangla, cb);
+            }
+        }).start();
+    }
+
+    public static void romanizeGoogle(final String bangla, final Callback cb) {
         String localSentence = BnDict.lookupSentence(bangla);
         if (localSentence != null && !localSentence.isEmpty()) {
             final String matched = localSentence;
@@ -364,6 +396,9 @@ public final class OnlineTranslit {
     }
 
     static String merge(String bn, String online) {
+        if (online != null && online.startsWith(AI_MARK)) {
+            return online.substring(AI_MARK.length());
+        }
         String exactSentence = BnDict.lookupSentence(bn);
         if (exactSentence != null && !exactSentence.isEmpty()) {
             return exactSentence;
