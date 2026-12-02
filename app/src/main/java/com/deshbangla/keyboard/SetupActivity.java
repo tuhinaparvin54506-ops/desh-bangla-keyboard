@@ -147,6 +147,8 @@ public class SetupActivity extends Activity {
             refreshSetup();
         } else if (screen == S_MAIN) {
             updateHero();
+            int savedKb = prefs().getInt("selected_kb", 0);
+            selectKb(savedKb);
         }
     }
 
@@ -160,6 +162,8 @@ public class SetupActivity extends Activity {
             refreshSetup();
         } else if (screen == S_MAIN) {
             updateHero();
+            int savedKb = prefs().getInt("selected_kb", 0);
+            selectKb(savedKb);
         }
     }
 
@@ -712,7 +716,8 @@ public class SetupActivity extends Activity {
         page.addView(col, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT,
                 Gravity.CENTER));
-        selectKb(0);
+        int savedKb = prefs().getInt("selected_kb", 0);
+        selectKb(savedKb);
         return page;
     }
 
@@ -786,8 +791,11 @@ public class SetupActivity extends Activity {
         card.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
+                prefs().edit()
+                        .putInt("selected_kb", i)
+                        .putString("default_kb_lang", i == 0 ? "en" : "bn")
+                        .apply();
                 selectKb(i);
-                openTest(i == 0 ? "English" : "Bangla");
             }
         });
         return card;
