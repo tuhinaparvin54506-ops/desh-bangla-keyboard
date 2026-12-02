@@ -54,12 +54,14 @@ import java.util.List;
 
 public class SetupActivity extends Activity {
 
-    private static final int C_MINT = Color.parseColor("#EAF8F2");
-    private static final int C_PAGE = Color.parseColor("#F4F5F7");
-    private static final int C_GREEN = Color.parseColor("#0B7A55");
+    private static final int C_MINT = Color.parseColor("#0B1B2B");
+    private static final int C_PAGE = Color.parseColor("#070B19");
+    private static final int C_GREEN = Color.parseColor("#18C28B");
     private static final int C_GREEN_DARK = Color.parseColor("#0B3B2E");
-    private static final int C_TEXT = Color.parseColor("#14201C");
-    private static final int C_SUB = Color.parseColor("#5E6B66");
+    private static final int C_TEXT = Color.parseColor("#F2F6FF");
+    private static final int C_SUB = Color.parseColor("#B8C4D9");
+    private static final int C_CARD = Color.argb(195, 16, 22, 42);
+    private static final int C_CARD_BORDER = Color.argb(110, 120, 150, 220);
 
     private static final int S_SPLASH = 0;
     private static final int S_SETUP = 1;
@@ -106,10 +108,7 @@ public class SetupActivity extends Activity {
             getActionBar().hide();
         }
         if (Build.VERSION.SDK_INT >= 23) {
-            int flags = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
-            if (Build.VERSION.SDK_INT >= 26) {
-                flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
-            }
+            int flags = View.SYSTEM_UI_FLAG_LAYOUT_STABLE;
             getWindow().getDecorView().setSystemUiVisibility(flags);
         }
 
@@ -207,7 +206,7 @@ public class SetupActivity extends Activity {
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(dp(120), dp(120));
         lp.gravity = Gravity.CENTER;
         f.addView(logo, lp);
-        setScreen(f, Color.WHITE, S_SPLASH);
+        setScreen(f, C_PAGE, S_SPLASH);
     }
 
     private void showSetup() {
@@ -324,7 +323,7 @@ public class SetupActivity extends Activity {
             LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) dots[i].getLayoutParams();
             lp.width = cur ? dp(24) : dp(8);
             dots[i].setLayoutParams(lp);
-            dots[i].setBackground(rounded((cur || done) ? C_GREEN : Color.parseColor("#B9D9CB"), 4));
+            dots[i].setBackground(rounded((cur || done) ? C_GREEN : Color.parseColor("#2A4A42"), 4));
         }
     }
 
@@ -385,7 +384,7 @@ public class SetupActivity extends Activity {
         LinearLayout head = new LinearLayout(this);
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
-        head.setBackgroundColor(Color.WHITE);
+        head.setBackgroundColor(Color.argb(215, 11, 16, 34));
         head.setPadding(dp(16), dp(14), dp(12), dp(12));
         head.addView(new LogoView(this), new LinearLayout.LayoutParams(dp(38), dp(38)));
 
@@ -400,9 +399,9 @@ public class SetupActivity extends Activity {
         titleCol.addView(sub);
         head.addView(titleCol, tp);
 
-        TextView help = tv("?", 14, C_SUB, true);
+        TextView help = tv("?", 14, C_TEXT, true);
         help.setGravity(Gravity.CENTER);
-        help.setBackground(strokedCircle(Color.parseColor("#F4F5F7"), Color.parseColor("#E0E5E3"), 1, 16));
+        help.setBackground(strokedCircle(Color.argb(170, 28, 36, 66), C_CARD_BORDER, 1, 16));
         help.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -413,7 +412,7 @@ public class SetupActivity extends Activity {
 
         final TextView more = tv("⋮", 22, C_TEXT, true);
         more.setGravity(Gravity.CENTER);
-        more.setBackground(strokedCircle(Color.parseColor("#F4F5F7"), Color.parseColor("#E0E5E3"), 1, 16));
+        more.setBackground(strokedCircle(Color.argb(170, 28, 36, 66), C_CARD_BORDER, 1, 16));
         more.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -444,6 +443,7 @@ public class SetupActivity extends Activity {
 
     private View buildNav() {
         FrameLayout outer = new FrameLayout(this);
+        outer.setBackgroundColor(Color.argb(215, 11, 16, 34));
         outer.setPadding(dp(16), dp(6), dp(16), dp(12));
 
         navDock = new GlowingDockView(this);
@@ -722,7 +722,7 @@ public class SetupActivity extends Activity {
         for (int k = 0; k < keys.length; k++) {
             TextView t = tv(keys[k], sp, C_TEXT, false);
             t.setGravity(Gravity.CENTER);
-            t.setBackground(rounded(Color.WHITE, 8));
+            t.setBackground(stroked(Color.argb(210, 32, 42, 74), 8, C_CARD_BORDER, 1));
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(34), 1f);
             lp.setMargins(dp(2), dp(2), dp(2), dp(2));
             r.addView(t, lp);
@@ -737,7 +737,7 @@ public class SetupActivity extends Activity {
 
         LinearLayout inner = new LinearLayout(this);
         inner.setOrientation(LinearLayout.VERTICAL);
-        inner.setBackground(rounded(Color.parseColor("#EEF1F3"), 14));
+        inner.setBackground(stroked(Color.argb(185, 18, 25, 48), 14, C_CARD_BORDER, 1));
         inner.setPadding(dp(6), dp(6), dp(6), dp(6));
 
         if (i == 0) {
@@ -748,7 +748,7 @@ public class SetupActivity extends Activity {
             for (int k = 0; k < 3; k++) {
                 if (k > 0) {
                     View dv = new View(this);
-                    dv.setBackgroundColor(Color.parseColor("#D5DAD8"));
+                    dv.setBackgroundColor(Color.argb(120, 140, 165, 220));
                     sug.addView(dv, new LinearLayout.LayoutParams(dp(1), dp(16)));
                 }
                 TextView w = tv(words[k], 13, C_TEXT, false);
@@ -799,13 +799,13 @@ public class SetupActivity extends Activity {
                 continue;
             }
             if (i == sel) {
-                kbCards[i].setBackground(stroked(Color.parseColor("#E3F4EC"), 22,
+                kbCards[i].setBackground(stroked(Color.argb(210, 14, 54, 46), 22,
                         Color.parseColor("#1B9A6B"), 2));
-                kbLabels[i].setTextColor(C_GREEN);
+                kbLabels[i].setTextColor(Color.parseColor("#5CFFD0"));
                 kbChecks[i].setVisibility(View.VISIBLE);
             } else {
-                kbCards[i].setBackground(stroked(Color.WHITE, 22,
-                        Color.parseColor("#E1E6E4"), 1));
+                kbCards[i].setBackground(stroked(C_CARD, 22,
+                        C_CARD_BORDER, 1));
                 kbLabels[i].setTextColor(C_TEXT);
                 kbChecks[i].setVisibility(View.INVISIBLE);
             }
@@ -976,7 +976,7 @@ public class SetupActivity extends Activity {
         col.addView(sectionTitle("নিজের ছবি"));
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(rounded(Color.WHITE, 18));
+        card.setBackground(stroked(C_CARD, 18, C_CARD_BORDER, 1));
         card.setPadding(dp(16), dp(14), dp(16), dp(14));
         elevate(card, 2);
 
@@ -999,9 +999,9 @@ public class SetupActivity extends Activity {
         card.addView(pick, pkp);
 
         if (hasImg) {
-            TextView rm = tv("ছবি সরিয়ে দিন", 15, Color.parseColor("#C62828"), true);
+            TextView rm = tv("ছবি সরিয়ে দিন", 15, Color.parseColor("#FF7A7A"), true);
             rm.setGravity(Gravity.CENTER);
-            rm.setBackground(stroked(Color.WHITE, 14, Color.parseColor("#E5B9B9"), 1));
+            rm.setBackground(stroked(Color.argb(180, 48, 18, 28), 14, Color.parseColor("#A84858"), 1));
             rm.setPadding(0, dp(12), 0, dp(12));
             rm.setOnClickListener(new View.OnClickListener() {
                 @Override
@@ -1028,7 +1028,7 @@ public class SetupActivity extends Activity {
         col.addView(sectionTitle("কী-এর বর্ডার"));
         LinearLayout bcard = new LinearLayout(this);
         bcard.setOrientation(LinearLayout.VERTICAL);
-        bcard.setBackground(rounded(Color.WHITE, 18));
+        bcard.setBackground(stroked(C_CARD, 18, C_CARD_BORDER, 1));
         elevate(bcard, 2);
         bcard.addView(borderRow(), matchWrap());
         LinearLayout.LayoutParams bcp = matchWrap();
@@ -1087,7 +1087,7 @@ public class SetupActivity extends Activity {
         t.setOrientation(LinearLayout.VERTICAL);
         t.setGravity(Gravity.CENTER);
         t.setBackground(stroked(Color.parseColor(c[0]), 14,
-                selected ? C_GREEN : Color.parseColor("#D5DADD"), selected ? 3 : 1));
+                selected ? C_GREEN : C_CARD_BORDER, selected ? 3 : 1));
         t.setPadding(dp(6), dp(14), dp(6), dp(14));
         TextView aa = tv("Aa", 18, fg, true);
         aa.setGravity(Gravity.CENTER);
@@ -1126,7 +1126,7 @@ public class SetupActivity extends Activity {
         if (img) {
             panel.setBackground(new KbTheme.CropDrawable(bmp, KbTheme.dimPercent(sp.getInt("bg_dim", 1))));
         } else {
-            panel.setBackground(rounded(Color.parseColor(c[0]), 16));
+            panel.setBackground(stroked(Color.parseColor(c[0]), 16, C_CARD_BORDER, 1));
         }
         panel.addView(previewRow(new String[]{"q", "w", "e", "r", "t", "y", "u", "i", "o", "p"}, 0, c, img, border));
         panel.addView(previewRow(new String[]{"a", "s", "d", "f", "g", "h", "j", "k", "l"}, 10, c, img, border));
@@ -1361,7 +1361,7 @@ public class SetupActivity extends Activity {
         LinearLayout wrap = new LinearLayout(this);
         wrap.setOrientation(LinearLayout.VERTICAL);
 
-        TextView t = tv(label, 11, C_GREEN, true);
+        TextView t = tv(label, 11, Color.parseColor("#67F5C2"), true);
         if (Build.VERSION.SDK_INT >= 21) {
             t.setLetterSpacing(0.14f);
         }
@@ -1371,12 +1371,12 @@ public class SetupActivity extends Activity {
 
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(stroked(Color.WHITE, 20, Color.parseColor("#E3EAE7"), 1));
+        card.setBackground(stroked(C_CARD, 20, C_CARD_BORDER, 1));
         elevate(card, 2);
         for (int i = 0; i < rows.length; i++) {
             if (i > 0) {
                 View line = new View(this);
-                line.setBackgroundColor(Color.parseColor("#EEF2F0"));
+                line.setBackgroundColor(Color.argb(95, 130, 155, 210));
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT, dp(1));
                 lp.setMargins(dp(74), 0, dp(16), 0);
@@ -1396,7 +1396,7 @@ public class SetupActivity extends Activity {
 
         SettingIcon ic = new SettingIcon(this, iconType);
         ic.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                new int[]{Color.parseColor("#E3F7EE"), Color.parseColor("#C9EFE0")}));
+                new int[]{Color.parseColor("#133834"), Color.parseColor("#0D272B")}));
         ((GradientDrawable) ic.getBackground()).setCornerRadius(dp(14));
         ic.setPadding(dp(11), dp(11), dp(11), dp(11));
         LinearLayout.LayoutParams icp = new LinearLayout.LayoutParams(dp(46), dp(46));
@@ -1412,7 +1412,7 @@ public class SetupActivity extends Activity {
         row.addView(col, new LinearLayout.LayoutParams(
                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
-        TextView arrow = tv("\u203A", 24, Color.parseColor("#9BB0A8"), false);
+        TextView arrow = tv("\u203A", 24, Color.parseColor("#9BB0C8"), false);
         row.addView(arrow, wrapWrap());
         row.setOnClickListener(click);
         return row;
@@ -1432,11 +1432,11 @@ public class SetupActivity extends Activity {
                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
         if (soon) {
-            TextView b = tv("শীঘ্রই", 11, Color.parseColor("#7A5B00"), true);
-            b.setBackground(rounded(Color.parseColor("#FFE9A8"), 8));
+            TextView b = tv("শীঘ্রই", 11, Color.parseColor("#FFE28A"), true);
+            b.setBackground(rounded(Color.parseColor("#3A2E0E"), 8));
             b.setPadding(dp(8), dp(3), dp(8), dp(3));
             row.addView(b, wrapWrap());
-            row.setAlpha(0.7f);
+            row.setAlpha(0.75f);
             row.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -1539,11 +1539,16 @@ public class SetupActivity extends Activity {
     private void openTest(String title) {
         final EditText et = new EditText(this);
         et.setHint("Ekhane likhun...");
+        et.setHintTextColor(C_SUB);
+        et.setTextColor(C_TEXT);
         et.setMinLines(4);
         et.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
         et.setGravity(Gravity.TOP | Gravity.START);
+        et.setBackground(stroked(Color.parseColor("#11172B"), 12, C_CARD_BORDER, 1));
+        et.setPadding(dp(12), dp(12), dp(12), dp(12));
         FrameLayout holder = new FrameLayout(this);
-        holder.setPadding(dp(20), dp(8), dp(20), 0);
+        holder.setBackgroundColor(Color.parseColor("#161D36"));
+        holder.setPadding(dp(20), dp(14), dp(20), dp(14));
         holder.addView(et);
         AlertDialog d = new AlertDialog.Builder(this)
                 .setTitle(title + " — Type kore dekhun")
@@ -1552,6 +1557,7 @@ public class SetupActivity extends Activity {
                 .create();
         d.show();
         if (d.getWindow() != null) {
+            d.getWindow().setBackgroundDrawable(stroked(Color.parseColor("#161D36"), 18, C_CARD_BORDER, 1));
             d.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                     | WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
             d.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
@@ -1698,7 +1704,7 @@ public class SetupActivity extends Activity {
             int h = getHeight();
             p.setStyle(Paint.Style.STROKE);
             p.setStrokeWidth(2f * d);
-            p.setColor(Color.parseColor("#D7F0E5"));
+            p.setColor(Color.parseColor("#1A3548"));
             c.drawCircle(w * 0.5f, h * 0.38f, w * 0.55f, p);
             c.drawCircle(w * 0.15f, h * 0.2f, w * 0.3f, p);
             c.drawCircle(w * 0.95f, h * 0.6f, w * 0.4f, p);
@@ -1785,7 +1791,7 @@ public class SetupActivity extends Activity {
             }
             cv.save();
             cv.translate(getPaddingLeft() + (w - s) / 2f, getPaddingTop() + (h - s) / 2f);
-            p.setColor(Color.parseColor("#0B7A55"));
+            p.setColor(Color.parseColor("#42E8B0"));
             p.setStrokeWidth(s * 0.095f);
             p.setStrokeCap(Paint.Cap.ROUND);
             p.setStrokeJoin(Paint.Join.ROUND);
