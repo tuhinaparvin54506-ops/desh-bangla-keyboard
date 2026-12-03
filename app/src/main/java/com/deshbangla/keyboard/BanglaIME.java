@@ -1,3 +1,4 @@
+// File: app/src/main/java/com/deshbangla/keyboard/BanglaIME.java
 package com.deshbangla.keyboard;
 
 import android.Manifest;
@@ -125,6 +126,7 @@ public class BanglaIME extends InputMethodService {
 
     private boolean clipOpen = false;
     private boolean addingClip = false;
+    private int clipTabMode = 0; // 0 = Clipboard, 1 = Snippets
     private ClipboardManager.OnPrimaryClipChangedListener clipListener;
     private ArrayList<ClipEntry> clipCache = null;
     private Boolean clipEnabledCache = null;
@@ -370,6 +372,7 @@ public class BanglaIME extends InputMethodService {
         voiceBar = false;
         clipOpen = false;
         addingClip = false;
+        clipTabMode = 0;
         sugs = new String[0];
         sugTyped = "";
         lastOrig = null;
@@ -1355,6 +1358,33 @@ public class BanglaIME extends InputMethodService {
         return t == Character.NON_SPACING_MARK || t == Character.COMBINING_SPACING_MARK;
     }
 
+    private boolean expandSnippetBeforeSep(InputConnection ic, String sepText) {
+        if (ic == null || trOn || clipOpen || voiceBar) {
+            return false;
+        }
+        CharSequence before = ic.getTextBeforeCursor(24, 0);
+        if (before == null || before.length() == 0) {
+            return false;
+        }
+        String s = before.toString();
+        int idx = s.length();
+        while (idx > 0 && !Character.isWhitespace(s.charAt(idx - 1))) {
+            idx--;
+        }
+        String token = s.substring(idx);
+        String expansion = QuickSnippetManager.matchExpansion(this, token);
+        if (expansion == null || expansion.isEmpty()) {
+            return false;
+        }
+        ic.beginBatchEdit();
+        ic.deleteSurroundingText(token.length(), 0);
+        ic.commitText(expansion + sepText, 1);
+        ic.endBatchEdit();
+        lastOrig = null;
+        lastFixed = null;
+        return true;
+    }
+
     private void handleKey(String key) {
         InputConnection ic = getCurrentInputConnection();
         if (ic == null) {
@@ -1377,11 +1407,17 @@ public class BanglaIME extends InputMethodService {
                 return;
             }
             case "<ENTER>":
+                if (expandSnippetBeforeSep(ic, "")) {
+                    return;
+                }
                 if (!sendDefaultEditorAction(true)) {
                     ic.commitText("\n", 1);
                 }
                 return;
             case "<SPACE>":
+                if (expandSnippetBeforeSep(ic, " ")) {
+                    return;
+                }
                 autoCorrectBeforeSep(ic);
                 ic.commitText(" ", 1);
                 return;
@@ -1431,6 +1467,9 @@ public class BanglaIME extends InputMethodService {
                 return;
         }
         if (key.length() == 1 && ".,!?;:".indexOf(key.charAt(0)) >= 0) {
+            if (expandSnippetBeforeSep(ic, key)) {
+                return;
+            }
             autoCorrectBeforeSep(ic);
         }
         if (mode == EN && shift) {
@@ -1908,6 +1947,68 @@ public class BanglaIME extends InputMethodService {
         return card;
     }
 
+    private View snippetCard(final QuickSnippetManager.SnippetItem item) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.HORIZONTAL);
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setBackground(clipCardBg(false));
+        card.setPadding(dp(12), dp(8), dp(10), dp(8));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(dp(4), dp(3), dp(4), dp(3));
+        card.setLayoutParams(lp);
+        card.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                pasteClipText(item.expansion);
+            }
+        });
+
+        LinearLayout info = new LinearLayout(this);
+        info.setOrientation(LinearLayout.VERTICAL);
+        info.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView trig = new TextView(this);
+        trig.setText(item.trigger);
+        trig.setTextColor(Color.parseColor(C_ACCENT));
+        trig.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        trig.setTypeface(null, Typeface.BOLD);
+        if (imgOn) {
+            trig.setShadowLayer(4f, 0f, 1.5f, Color.argb(200, 0, 0, 0));
+        }
+        info.addView(trig);
+
+        TextView exp = new TextView(this);
+        exp.setText(item.expansion);
+        exp.setTextColor(cTxt);
+        exp.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        exp.setMaxLines(2);
+        exp.setEllipsize(TextUtils.TruncateAt.END);
+        if (imgOn) {
+            exp.setShadowLayer(4f, 0f, 1.5f, Color.argb(200, 0, 0, 0));
+        }
+        info.addView(exp);
+
+        card.addView(info);
+
+        TextView del = new TextView(this);
+        del.setText("\u2715");
+        del.setTextColor(Color.parseColor(C_HINT));
+        del.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        del.setGravity(Gravity.CENTER);
+        del.setLayoutParams(new LinearLayout.LayoutParams(dp(30), dp(28)));
+        del.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                QuickSnippetManager.deleteSnippet(BanglaIME.this, item.trigger);
+                shortToast("Shortcut deleted");
+                render();
+            }
+        });
+        card.addView(del);
+        return card;
+    }
+
     private View clipPanel() {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
@@ -1926,7 +2027,7 @@ public class BanglaIME extends InputMethodService {
         back.setTextColor(cTxt);
         back.setGravity(Gravity.CENTER);
         back.setBackground(softBg(0, 12));
-        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(dp(40), dp(36));
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(dp(38), dp(36));
         blp.setMargins(dp(2), 0, dp(4), 0);
         back.setLayoutParams(blp);
         back.setOnClickListener(new View.OnClickListener() {
@@ -1937,17 +2038,51 @@ public class BanglaIME extends InputMethodService {
         });
         head.addView(back);
 
-        TextView title = new TextView(this);
-        title.setText("Clipboard");
-        title.setTextColor(cTxt);
-        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-        title.setTypeface(null, Typeface.BOLD);
-        title.setGravity(Gravity.CENTER_VERTICAL);
-        title.setSingleLine(true);
-        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
-                0, LinearLayout.LayoutParams.MATCH_PARENT, 1f);
-        title.setLayoutParams(tlp);
-        head.addView(title);
+        TextView clipTab = new TextView(this);
+        clipTab.setText("Clip");
+        clipTab.setTextColor(clipTabMode == 0 ? Color.parseColor(C_BG) : cTxt);
+        clipTab.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        clipTab.setTypeface(null, Typeface.BOLD);
+        clipTab.setGravity(Gravity.CENTER);
+        clipTab.setBackground(clipTabMode == 0 ? pill(C_ACCENT, 13) : softBg(24, 13));
+        LinearLayout.LayoutParams ctp = new LinearLayout.LayoutParams(dp(52), dp(28));
+        ctp.setMargins(0, 0, dp(4), 0);
+        clipTab.setLayoutParams(ctp);
+        clipTab.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                clipTabMode = 0;
+                addingClip = false;
+                render();
+            }
+        });
+        head.addView(clipTab);
+
+        TextView snipTab = new TextView(this);
+        snipTab.setText("Shortcuts");
+        snipTab.setTextColor(clipTabMode == 1 ? Color.parseColor(C_BG) : cTxt);
+        snipTab.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        snipTab.setTypeface(null, Typeface.BOLD);
+        snipTab.setGravity(Gravity.CENTER);
+        snipTab.setBackground(clipTabMode == 1 ? pill(C_ACCENT, 13) : softBg(24, 13));
+        snipTab.setPadding(dp(8), 0, dp(8), 0);
+        LinearLayout.LayoutParams stp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, dp(28));
+        stp.setMargins(0, 0, dp(4), 0);
+        snipTab.setLayoutParams(stp);
+        snipTab.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                clipTabMode = 1;
+                addingClip = false;
+                render();
+            }
+        });
+        head.addView(snipTab);
+
+        View titleGap = new View(this);
+        titleGap.setLayoutParams(new LinearLayout.LayoutParams(0, 1, 1f));
+        head.addView(titleGap);
 
         boolean enabled = isClipboardEnabled();
 
@@ -1958,10 +2093,10 @@ public class BanglaIME extends InputMethodService {
         addBtn.setTypeface(null, Typeface.BOLD);
         addBtn.setGravity(Gravity.CENTER);
         addBtn.setBackground(softBg(28, 14));
-        addBtn.setPadding(dp(12), 0, dp(12), 0);
+        addBtn.setPadding(dp(10), 0, dp(10), 0);
         LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, dp(30));
-        alp.setMargins(dp(4), 0, dp(6), 0);
+        alp.setMargins(0, 0, dp(4), 0);
         addBtn.setLayoutParams(alp);
         addBtn.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -1972,24 +2107,127 @@ public class BanglaIME extends InputMethodService {
         });
         head.addView(addBtn);
 
-        TextView toggle = new TextView(this);
-        toggle.setText(enabled ? "ON" : "OFF");
-        toggle.setTextColor(enabled ? Color.parseColor(C_BG) : cTxt);
-        toggle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-        toggle.setTypeface(null, Typeface.BOLD);
-        toggle.setGravity(Gravity.CENTER);
-        toggle.setBackground(enabled ? pill(C_ACCENT, 14) : softBg(30, 14));
-        LinearLayout.LayoutParams tglp = new LinearLayout.LayoutParams(dp(44), dp(28));
-        tglp.setMargins(0, 0, dp(4), 0);
-        toggle.setLayoutParams(tglp);
-        toggle.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                setClipboardEnabled(!isClipboardEnabled());
-            }
-        });
-        head.addView(toggle);
+        if (clipTabMode == 0) {
+            TextView toggle = new TextView(this);
+            toggle.setText(enabled ? "ON" : "OFF");
+            toggle.setTextColor(enabled ? Color.parseColor(C_BG) : cTxt);
+            toggle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+            toggle.setTypeface(null, Typeface.BOLD);
+            toggle.setGravity(Gravity.CENTER);
+            toggle.setBackground(enabled ? pill(C_ACCENT, 14) : softBg(30, 14));
+            LinearLayout.LayoutParams tglp = new LinearLayout.LayoutParams(dp(42), dp(28));
+            tglp.setMargins(0, 0, dp(4), 0);
+            toggle.setLayoutParams(tglp);
+            toggle.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    setClipboardEnabled(!isClipboardEnabled());
+                }
+            });
+            head.addView(toggle);
+        }
         box.addView(head);
+
+        if (clipTabMode == 1) {
+            if (addingClip) {
+                LinearLayout addSnipBox = new LinearLayout(this);
+                addSnipBox.setOrientation(LinearLayout.HORIZONTAL);
+                addSnipBox.setGravity(Gravity.CENTER_VERTICAL);
+                addSnipBox.setBackground(clipCardBg(false));
+                addSnipBox.setPadding(dp(6), dp(4), dp(6), dp(4));
+                LinearLayout.LayoutParams aslp = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                aslp.setMargins(dp(4), dp(2), dp(4), dp(4));
+                addSnipBox.setLayoutParams(aslp);
+
+                final EditText trigInput = new EditText(this);
+                trigInput.setHint("Code (/addr)");
+                trigInput.setHintTextColor(Color.parseColor(C_HINT));
+                trigInput.setTextColor(cTxt);
+                trigInput.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+                trigInput.setSingleLine(true);
+                trigInput.setBackgroundColor(Color.TRANSPARENT);
+                trigInput.setLayoutParams(new LinearLayout.LayoutParams(
+                        0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.42f));
+                addSnipBox.addView(trigInput);
+
+                View vDiv = new View(this);
+                vDiv.setBackgroundColor(tint(60));
+                LinearLayout.LayoutParams vdp = new LinearLayout.LayoutParams(dp(1), dp(20));
+                vdp.setMargins(dp(4), 0, dp(4), 0);
+                addSnipBox.addView(vDiv, vdp);
+
+                final EditText expInput = new EditText(this);
+                expInput.setHint("Full text...");
+                expInput.setHintTextColor(Color.parseColor(C_HINT));
+                expInput.setTextColor(cTxt);
+                expInput.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+                expInput.setSingleLine(true);
+                expInput.setBackgroundColor(Color.TRANSPARENT);
+                expInput.setLayoutParams(new LinearLayout.LayoutParams(
+                        0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.58f));
+                addSnipBox.addView(expInput);
+
+                TextView saveSnip = new TextView(this);
+                saveSnip.setText("Save");
+                saveSnip.setTextColor(Color.parseColor(C_BG));
+                saveSnip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+                saveSnip.setTypeface(null, Typeface.BOLD);
+                saveSnip.setGravity(Gravity.CENTER);
+                saveSnip.setBackground(pill(C_ACCENT, 12));
+                saveSnip.setPadding(dp(10), 0, dp(10), 0);
+                saveSnip.setLayoutParams(new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT, dp(28)));
+                saveSnip.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        boolean ok = QuickSnippetManager.saveSnippet(
+                                BanglaIME.this,
+                                trigInput.getText().toString(),
+                                expInput.getText().toString());
+                        if (ok) {
+                            addingClip = false;
+                            shortToast("Shortcut saved");
+                            render();
+                        } else {
+                            shortToast("Enter code and text");
+                        }
+                    }
+                });
+                addSnipBox.addView(saveSnip);
+                box.addView(addSnipBox);
+            }
+
+            ScrollView ssv = new ScrollView(this);
+            ssv.setOverScrollMode(View.OVER_SCROLL_NEVER);
+            ssv.setNestedScrollingEnabled(true);
+            ssv.setLayoutParams(new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, dp(196)));
+            LinearLayout scol = new LinearLayout(this);
+            scol.setOrientation(LinearLayout.VERTICAL);
+
+            ArrayList<QuickSnippetManager.SnippetItem> snips = QuickSnippetManager.loadAll(this);
+            if (snips.isEmpty()) {
+                TextView emptySnip = new TextView(this);
+                emptySnip.setText("No shortcuts yet. Tap + Add to create code like /addr.");
+                emptySnip.setTextColor(Color.parseColor(C_HINT));
+                emptySnip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+                emptySnip.setGravity(Gravity.CENTER);
+                emptySnip.setPadding(dp(16), dp(42), dp(16), dp(16));
+                if (imgOn) {
+                    emptySnip.setShadowLayer(4f, 0f, 1.5f, Color.argb(200, 0, 0, 0));
+                }
+                scol.addView(emptySnip);
+            } else {
+                scol.addView(clipSectionHeader("TEXT SHORTCUTS (TYPE CODE + SPACE)"));
+                for (int i = 0; i < snips.size(); i++) {
+                    scol.addView(snippetCard(snips.get(i)));
+                }
+            }
+            ssv.addView(scol);
+            box.addView(ssv);
+            return box;
+        }
 
         if (addingClip) {
             LinearLayout addBox = new LinearLayout(this);
