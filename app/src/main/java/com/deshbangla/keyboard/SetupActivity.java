@@ -1294,6 +1294,137 @@ public class SetupActivity extends Activity {
         }
     }
 
+    private void openShortcutsManager() {
+        final android.content.SharedPreferences sp = getSharedPreferences("desh_snippets", MODE_PRIVATE);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setBackgroundColor(Color.parseColor("#161D36"));
+        box.setPadding(dp(16), dp(14), dp(16), dp(14));
+
+        TextView hint = tv("Shortcut code (/addr) ar tar purono lekha likhun. Type korar por Space dilei bose jabe.",
+                12, C_SUB, false);
+        LinearLayout.LayoutParams hp = matchWrap();
+        hp.setMargins(0, 0, 0, dp(10));
+        box.addView(hint, hp);
+
+        final EditText trigEt = new EditText(this);
+        trigEt.setHint("Code (jemn: /addr, /ph, /myname)");
+        trigEt.setHintTextColor(C_SUB);
+        trigEt.setTextColor(C_TEXT);
+        trigEt.setSingleLine(true);
+        trigEt.setBackground(stroked(Color.parseColor("#11172B"), 10, C_CARD_BORDER, 1));
+        trigEt.setPadding(dp(12), dp(10), dp(12), dp(10));
+        LinearLayout.LayoutParams tp = matchWrap();
+        tp.setMargins(0, 0, 0, dp(8));
+        box.addView(trigEt, tp);
+
+        final EditText expEt = new EditText(this);
+        expEt.setHint("Full text / lekha");
+        expEt.setHintTextColor(C_SUB);
+        expEt.setTextColor(C_TEXT);
+        expEt.setMinLines(2);
+        expEt.setGravity(Gravity.TOP | Gravity.START);
+        expEt.setBackground(stroked(Color.parseColor("#11172B"), 10, C_CARD_BORDER, 1));
+        expEt.setPadding(dp(12), dp(10), dp(12), dp(10));
+        LinearLayout.LayoutParams ep = matchWrap();
+        ep.setMargins(0, 0, 0, dp(10));
+        box.addView(expEt, ep);
+
+        TextView saveBtn = tv("Save Shortcut", 14, Color.WHITE, true);
+        saveBtn.setGravity(Gravity.CENTER);
+        saveBtn.setBackground(rounded(C_GREEN, 12));
+        saveBtn.setPadding(0, dp(11), 0, dp(11));
+        LinearLayout.LayoutParams spLp = matchWrap();
+        spLp.setMargins(0, 0, 0, dp(12));
+        box.addView(saveBtn, spLp);
+
+        ScrollView listSv = new ScrollView(this);
+        listSv.setLayoutParams(new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(190)));
+        final LinearLayout listCol = new LinearLayout(this);
+        listCol.setOrientation(LinearLayout.VERTICAL);
+        listSv.addView(listCol);
+        box.addView(listSv);
+
+        final Runnable rebuildList = new Runnable() {
+            @Override
+            public void run() {
+                listCol.removeAllViews();
+                java.util.ArrayList<QuickSnippetManager.SnippetItem> items =
+                        QuickSnippetManager.loadAll(SetupActivity.this);
+                if (items.isEmpty()) {
+                    TextView empty = tv("Ekhono kono shortcut save kora hoyni.", 13, C_SUB, false);
+                    empty.setGravity(Gravity.CENTER);
+                    empty.setPadding(0, dp(16), 0, dp(16));
+                    listCol.addView(empty, matchWrap());
+                    return;
+                }
+                for (int i = 0; i < items.size(); i++) {
+                    final QuickSnippetManager.SnippetItem it = items.get(i);
+                    LinearLayout row = new LinearLayout(SetupActivity.this);
+                    row.setOrientation(LinearLayout.HORIZONTAL);
+                    row.setGravity(Gravity.CENTER_VERTICAL);
+                    row.setBackground(stroked(Color.parseColor("#11172B"), 10, C_CARD_BORDER, 1));
+                    row.setPadding(dp(10), dp(8), dp(8), dp(8));
+                    LinearLayout.LayoutParams rlp = matchWrap();
+                    rlp.setMargins(0, 0, 0, dp(6));
+                    row.setLayoutParams(rlp);
+
+                    LinearLayout info = new LinearLayout(SetupActivity.this);
+                    info.setOrientation(LinearLayout.VERTICAL);
+                    info.setLayoutParams(new LinearLayout.LayoutParams(
+                            0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+                    info.addView(tv(it.trigger, 14, Color.parseColor("#5CFFD0"), true));
+                    info.addView(tv(it.expansion, 12, C_TEXT, false));
+                    row.addView(info);
+
+                    TextView del = tv("✕", 15, Color.parseColor("#FF7A7A"), true);
+                    del.setGravity(Gravity.CENTER);
+                    del.setPadding(dp(8), dp(4), dp(8), dp(4));
+                    del.setOnClickListener(new View.OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            QuickSnippetManager.deleteSnippet(SetupActivity.this, it.trigger);
+                            run();
+                        }
+                    });
+                    row.addView(del, wrapWrap());
+                    listCol.addView(row);
+                }
+            }
+        };
+
+        saveBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                boolean ok = QuickSnippetManager.saveSnippet(
+                        SetupActivity.this,
+                        trigEt.getText().toString(),
+                        expEt.getText().toString());
+                if (ok) {
+                    trigEt.setText("");
+                    expEt.setText("");
+                    Toast.makeText(SetupActivity.this, "Shortcut save hoyeche", Toast.LENGTH_SHORT).show();
+                    rebuildList.run();
+                } else {
+                    Toast.makeText(SetupActivity.this, "Code ar lekha dutoi din", Toast.LENGTH_SHORT).show();
+                }
+            }
+        });
+
+        rebuildList.run();
+
+        AlertDialog d = new AlertDialog.Builder(this)
+                .setTitle("Text Shortcuts")
+                .setView(box)
+                .setPositiveButton("Thik ache", null)
+                .create();
+        d.show();
+        if (d.getWindow() != null) {
+            d.getWindow().setBackgroundDrawable(stroked(Color.parseColor("#161D36"), 18, C_CARD_BORDER, 1));
+        }
+    }
+
     private View buildSettingsPage() {
         ScrollView sv = new ScrollView(this);
         sv.setVerticalScrollBarEnabled(false);
@@ -1341,6 +1472,13 @@ public class SetupActivity extends Activity {
                             @Override
                             public void onClick(View v) {
                                 openThemeStudio();
+                            }
+                        }),
+                modernRow(3, "Text Shortcuts", "Chhoto code diye boro lekha auto-type korun",
+                        new View.OnClickListener() {
+                            @Override
+                            public void onClick(View v) {
+                                openShortcutsManager();
                             }
                         }),
                 modernRow(3, "Type Kore Dekhun", "Keyboard porikkha korun",
@@ -1554,7 +1692,7 @@ public class SetupActivity extends Activity {
         new AlertDialog.Builder(this)
                 .setTitle("Desh Bangla Keyboard")
                 .setMessage("Ja ja ache:\n\n• English keyboard\n• Banglish translate (Banglish -> Bangla)\n"
-                        + "• Voice typing (kotha bole lekha)\n• Clipboard history")
+                        + "• Voice typing (kotha bole lekha)\n• Clipboard history\n• Text shortcuts")
                 .setPositiveButton("Thik ache", null)
                 .show();
     }
