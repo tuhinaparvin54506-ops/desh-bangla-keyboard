@@ -149,6 +149,7 @@ public class SetupActivity extends Activity {
             updateHero();
             int savedKb = prefs().getInt("selected_kb", 0);
             selectKb(savedKb);
+            refreshThemesPage();
         }
     }
 
@@ -531,7 +532,6 @@ public class SetupActivity extends Activity {
         private final Paint bottomBarPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint dotPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF pillRect = new RectF();
-        private final RectF activePillRect = new RectF();
         private final RectF bumpOval = new RectF();
         private final Path bumpPath = new Path();
         private final Path bumpFill = new Path();
@@ -1286,6 +1286,14 @@ public class SetupActivity extends Activity {
                 .show();
     }
 
+    private void openThemeStudio() {
+        try {
+            startActivity(new Intent(this, ThemeStudio.class));
+        } catch (Throwable t) {
+            Toast.makeText(this, "Theme Studio khola jayni", Toast.LENGTH_SHORT).show();
+        }
+    }
+
     private View buildSettingsPage() {
         ScrollView sv = new ScrollView(this);
         sv.setVerticalScrollBarEnabled(false);
@@ -1328,6 +1336,13 @@ public class SetupActivity extends Activity {
         }));
 
         col.addView(settingGroup("PREFERENCES", new View[]{
+                modernRow(7, "Theme Studio", "Rong, glow, border, corner radius o live preview",
+                        new View.OnClickListener() {
+                            @Override
+                            public void onClick(View v) {
+                                openThemeStudio();
+                            }
+                        }),
                 modernRow(3, "Type Kore Dekhun", "Keyboard porikkha korun",
                         new View.OnClickListener() {
                             @Override
@@ -1861,11 +1876,19 @@ public class SetupActivity extends Activity {
                 cv.drawArc(r, -50f, 100f, false, p);
                 r.set(s * 0.42f, s * 0.18f, s * 0.98f, s * 0.82f);
                 cv.drawArc(r, -50f, 100f, false, p);
-            } else {
+            } else if (type == 6) {
                 cv.drawCircle(s * 0.5f, s * 0.5f, s * 0.42f, p);
                 cv.drawLine(s * 0.5f, s * 0.46f, s * 0.5f, s * 0.72f, p);
                 p.setStyle(Paint.Style.FILL);
                 cv.drawCircle(s * 0.5f, s * 0.29f, s * 0.05f, p);
+            } else {
+                r.set(s * 0.14f, s * 0.14f, s * 0.86f, s * 0.86f);
+                cv.drawRoundRect(r, s * 0.22f, s * 0.22f, p);
+                p.setStyle(Paint.Style.FILL);
+                cv.drawCircle(s * 0.38f, s * 0.38f, s * 0.07f, p);
+                cv.drawCircle(s * 0.62f, s * 0.38f, s * 0.07f, p);
+                cv.drawCircle(s * 0.38f, s * 0.62f, s * 0.07f, p);
+                cv.drawCircle(s * 0.62f, s * 0.62f, s * 0.07f, p);
             }
             cv.restore();
         }
