@@ -80,7 +80,6 @@ public final class OnlineTranslit {
             return true;
         }
     }
-
     public static void romanizeSmart(final Context ctx, final String bangla, final Callback cb) {
         final String apiKey = getApiKey(ctx);
         if (apiKey != null && apiKey.length() > 0) {
@@ -163,7 +162,6 @@ public final class OnlineTranslit {
                     + "4. Start the first letter with a Capital letter. Keep numbers and punctuation marks (? ! , .) unchanged.\n"
                     + "5. Output ONLY the final Banglish text. Do not include quotes, explanations, or extra text.\n\n"
                     + "Bengali text: " + q;
-
             JSONObject part = new JSONObject().put("text", prompt);
             JSONObject content = new JSONObject().put("parts", new JSONArray().put(part));
             JSONObject body = new JSONObject().put("contents", new JSONArray().put(content));
@@ -206,6 +204,7 @@ public final class OnlineTranslit {
         }
         return null;
     }
+
     private static final String AI_MARK = "\u200B";
 
     public static void romanize(final String bangla, final Callback cb) {
@@ -345,7 +344,6 @@ public final class OnlineTranslit {
         r = r.replace("Ch", "\u0002").replace("C", "Ch").replace("\u0002", "Chh");
         return r.trim();
     }
-
     static final HashMap<String, String> COMMON = new HashMap<String, String>();
 
     static {
@@ -435,3 +433,19 @@ final class GridGlyph extends View {
 
     @Override
     protected void onDraw(android.graphics.Canvas cv) {
+        float s = Math.min(getWidth(), getHeight());
+        float g = s * 0.14f;
+        float q = (s - g) / 2f;
+        p.setColor(color);
+        p.setStyle(android.graphics.Paint.Style.STROKE);
+        p.setStrokeWidth(s * 0.1f);
+        for (int a = 0; a < 2; a++) {
+            for (int b = 0; b < 2; b++) {
+                float l = b * (q + g);
+                float t = a * (q + g);
+                r.set(l + s * 0.05f, t + s * 0.05f, l + q - s * 0.05f, t + q - s * 0.05f);
+                cv.drawRoundRect(r, s * 0.12f, s * 0.12f, p);
+            }
+        }
+    }
+}
