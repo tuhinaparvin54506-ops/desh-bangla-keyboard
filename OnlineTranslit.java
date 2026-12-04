@@ -136,7 +136,7 @@ public final class OnlineTranslit {
         HttpURLConnection con = null;
         try {
             String q = banglaText.length() > 1500 ? banglaText.substring(0, 1500) : banglaText;
-            String endpoint = "https://generativelanguage.googleapis.com/v1beta/models/"
+            String endpoint = "https://googleapis.com"
                     + model + ":generateContent?key=" + URLEncoder.encode(apiKey, "UTF-8");
             URL url = new URL(endpoint);
             con = (HttpURLConnection) url.openConnection();
@@ -206,7 +206,6 @@ public final class OnlineTranslit {
         }
         return null;
     }
-
     private static final String AI_MARK = "\u200B";
 
     public static void romanize(final String bangla, final Callback cb) {
@@ -255,7 +254,7 @@ public final class OnlineTranslit {
                 HttpURLConnection con = null;
                 try {
                     String q = bangla.length() > 1500 ? bangla.substring(0, 1500) : bangla;
-                    URL url = new URL("https://translate.googleapis.com/translate_a/single"
+                    URL url = new URL("https://googleapis.com"
                             + "?client=gtx&sl=bn&tl=en&dt=t&dt=rm&q=" + URLEncoder.encode(q, "UTF-8"));
                     con = (HttpURLConnection) url.openConnection();
                     con.setConnectTimeout(6000);
@@ -405,8 +404,8 @@ public final class OnlineTranslit {
         if (exactSentence != null && !exactSentence.isEmpty()) {
             return exactSentence;
         }
-        String[] bw = bn.trim().split("\s+");
-        String[] ow = online.trim().split("\s+");
+        String[] bw = bn.trim().split("\\s+");
+        String[] ow = online.trim().split("\\s+");
         if (bw.length != ow.length) {
             return online;
         }
@@ -436,19 +435,3 @@ final class GridGlyph extends View {
 
     @Override
     protected void onDraw(android.graphics.Canvas cv) {
-        float s = Math.min(getWidth(), getHeight());
-        float g = s * 0.14f;
-        float q = (s - g) / 2f;
-        p.setColor(color);
-        p.setStyle(android.graphics.Paint.Style.STROKE);
-        p.setStrokeWidth(s * 0.1f);
-        for (int a = 0; a < 2; a++) {
-            for (int b = 0; b < 2; b++) {
-                float l = b * (q + g);
-                float t = a * (q + g);
-                r.set(l + s * 0.05f, t + s * 0.05f, l + q - s * 0.05f, t + q - s * 0.05f);
-                cv.drawRoundRect(r, s * 0.12f, s * 0.12f, p);
-            }
-        }
-    }
-}
