@@ -135,7 +135,7 @@ public final class OnlineTranslit {
         HttpURLConnection con = null;
         try {
             String q = banglaText.length() > 1500 ? banglaText.substring(0, 1500) : banglaText;
-            String endpoint = "https://googleapis.com"
+            String endpoint  =  "https://generativelanguage.googleapis.com/v1beta/models/"
                     + model + ":generateContent?key=" + URLEncoder.encode(apiKey, "UTF-8");
             URL url = new URL(endpoint);
             con = (HttpURLConnection) url.openConnection();
@@ -253,7 +253,7 @@ public final class OnlineTranslit {
                 HttpURLConnection con = null;
                 try {
                     String q = bangla.length() > 1500 ? bangla.substring(0, 1500) : bangla;
-                    URL url = new URL("https://googleapis.com"
+                    URL url = new URL("https://translate.googleapis.com/translate_a/single"
                             + "?client=gtx&sl=bn&tl=en&dt=t&dt=rm&q=" + URLEncoder.encode(q, "UTF-8"));
                     con = (HttpURLConnection) url.openConnection();
                     con.setConnectTimeout(6000);
