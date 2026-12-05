@@ -82,53 +82,36 @@ public final class OnlineTranslit {
     }
     public static void romanizeSmart(final Context ctx, final String bangla, final Callback cb) {
         final String apiKey = getApiKey(ctx);
-        if (apiKey != null && apiKey.length() > 0) {
-            new Thread(new Runnable() {
-                @Override
-                public void run() {
-                    String aiResult = callGeminiBanglish(apiKey, bangla);
-                    if (aiResult != null && aiResult.trim().length() > 0) {
-                        final String cleanAi = AI_MARK + aiResult.trim();
-                        MAIN.post(new Runnable() {
-                            @Override
-                            public void run() {
-                                cb.onResult(cleanAi);
-                            }
-                        });
-                        return;
-                    }
-                    fallbackLocalOrGoogle(bangla, cb);
-                }
-            }).start();
-            return;
-        }
-        fallbackLocalOrGoogle(bangla, cb);
-    }
-
-    private static void fallbackLocalOrGoogle(final String bangla, final Callback cb) {
-        String localSentence = BnDict.lookupSentence(bangla);
-        if (localSentence != null && !localSentence.isEmpty()) {
-            final String matched = localSentence;
+        if (apiKey == null || apiKey.trim().isEmpty()) {
             MAIN.post(new Runnable() {
                 @Override
                 public void run() {
-                    cb.onResult(matched);
+                    cb.onError();
                 }
             });
             return;
         }
-        romanizeGoogle(bangla, cb);
+
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                final String aiResult = callGeminiBanglish(apiKey.trim(), bangla);
+                MAIN.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (aiResult != null && !aiResult.trim().isEmpty()) {
+                            cb.onResult(AI_MARK + aiResult.trim());
+                        } else {
+                            cb.onError();
+                        }
+                    }
+                });
+            }
+        }).start();
     }
 
     private static String callGeminiBanglish(String apiKey, String banglaText) {
-        String[] models = {"gemini-2.5-flash", "gemini-2.5-flash-lite"};
-        for (String model : models) {
-            String res = requestGeminiModel(apiKey, model, banglaText);
-            if (res != null && res.trim().length() > 0) {
-                return res.trim();
-            }
-        }
-        return null;
+        return requestGeminiModel(apiKey, "gemini-2.5-flash", banglaText);
     }
 
     private static String requestGeminiModel(String apiKey, String model, String banglaText) {
@@ -140,8 +123,8 @@ public final class OnlineTranslit {
             URL url = new URL(endpoint);
             con = (HttpURLConnection) url.openConnection();
             con.setRequestMethod("POST");
-            con.setConnectTimeout(6000);
-            con.setReadTimeout(10000);
+            con.setConnectTimeout(5000);
+            con.setReadTimeout(8000);
             con.setDoOutput(true);
             con.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
 
@@ -209,37 +192,11 @@ public final class OnlineTranslit {
 
     public static void romanize(final String bangla, final Callback cb) {
         final String apiKey = BuildConfig.GEMINI_API_KEY;
-        if (apiKey == null || apiKey.length() == 0) {
-            romanizeGoogle(bangla, cb);
-            return;
-        }
-        new Thread(new Runnable() {
-            @Override
-            public void run() {
-                String ai = callGeminiBanglish(apiKey, bangla);
-                if (ai != null && ai.trim().length() > 0) {
-                    final String res = AI_MARK + ai.trim();
-                    MAIN.post(new Runnable() {
-                        @Override
-                        public void run() {
-                            cb.onResult(res);
-                        }
-                    });
-                    return;
-                }
-                romanizeGoogle(bangla, cb);
-            }
-        }).start();
-    }
-
-    public static void romanizeGoogle(final String bangla, final Callback cb) {
-        String localSentence = BnDict.lookupSentence(bangla);
-        if (localSentence != null && !localSentence.isEmpty()) {
-            final String matched = localSentence;
+        if (apiKey == null || apiKey.trim().isEmpty()) {
             MAIN.post(new Runnable() {
                 @Override
                 public void run() {
-                    cb.onResult(matched);
+                    cb.onError();
                 }
             });
             return;
@@ -248,43 +205,12 @@ public final class OnlineTranslit {
         new Thread(new Runnable() {
             @Override
             public void run() {
-                String result = null;
-                boolean ok = false;
-                HttpURLConnection con = null;
-                try {
-                    String q = bangla.length() > 1500 ? bangla.substring(0, 1500) : bangla;
-                    URL url = new URL("https://translate.googleapis.com/translate_a/single"
-                            + "?client=gtx&sl=bn&tl=en&dt=t&dt=rm&q=" + URLEncoder.encode(q, "UTF-8"));
-                    con = (HttpURLConnection) url.openConnection();
-                    con.setConnectTimeout(6000);
-                    con.setReadTimeout(9000);
-                    con.setRequestProperty("User-Agent", "Mozilla/5.0");
-                    if (con.getResponseCode() == 200) {
-                        InputStream in = con.getInputStream();
-                        BufferedReader br = new BufferedReader(new InputStreamReader(in, "UTF-8"));
-                        StringBuilder sb = new StringBuilder();
-                        String line;
-                        while ((line = br.readLine()) != null) {
-                            sb.append(line);
-                        }
-                        br.close();
-                        ok = true;
-                        result = parse(sb.toString());
-                    }
-                } catch (Throwable e) {
-                    ok = false;
-                } finally {
-                    if (con != null) {
-                        con.disconnect();
-                    }
-                }
-                final boolean fok = ok;
-                final String fres = result;
+                final String ai = callGeminiBanglish(apiKey.trim(), bangla);
                 MAIN.post(new Runnable() {
                     @Override
                     public void run() {
-                        if (fok) {
-                            cb.onResult(fres);
+                        if (ai != null && !ai.trim().isEmpty()) {
+                            cb.onResult(AI_MARK + ai.trim());
                         } else {
                             cb.onError();
                         }
@@ -292,6 +218,15 @@ public final class OnlineTranslit {
                 });
             }
         }).start();
+    }
+
+    /*
+     * Kept for compatibility with any existing callers.
+     * This method now uses Gemini only; it does not use Google or offline
+     * dictionary conversion as a fallback.
+     */
+    public static void romanizeGoogle(final String bangla, final Callback cb) {
+        romanize(bangla, cb);
     }
 
     private static String parse(String json) {
